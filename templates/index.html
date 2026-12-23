@@ -1245,22 +1245,31 @@
         }
 
         function fitMap() {
+            if (!state.selected) fitPins(15);
+        }
+        // Brings every pin (and you) into the open part of the map
+        function fitPins(maxZoom) {
             if (!onScreen()) return;
-            if (state.selected) return;
             const bounds = pins.map(p => p.marker.getLatLng());
             if (youMarker) bounds.push(youMarker.getLatLng());
             if (!bounds.length) return;
             const { top, bottom } = openArea();
             userMoved = false;
             $('area-btn').hidden = true;
-            map.fitBounds(bounds, { paddingTopLeft: [44, top + 48], paddingBottomRight: [44, bottom + 30], maxZoom: 15, animate: false });
+            map.fitBounds(bounds, { paddingTopLeft: [44, top + 48], paddingBottomRight: [44, bottom + 30], maxZoom, animate: false });
             layoutPins();
         }
-        // Puts a spot in the middle of the open part of the map
-        function centerOn(latlng, zoom) {
-            const offset = map.getSize().divideBy(2).subtract(openArea().center);
+        // Makes sure a pin isn't off screen or under the search bar or sheet, moving the map as little
+        // as possible so the other stations stay in view
+        function reveal(latlng) {
+            const pt = map.latLngToContainerPoint(latlng), size = map.getSize(), { top, bottom } = openArea();
+            const past = (v, min, max) => v < min ? v - min : v > max ? v - Math.max(min, max) : 0;
+            const dx = past(pt.x, 50, size.x - 50), dy = past(pt.y, top + 50, size.y - bottom - 20);
+            if (!dx && !dy) return;
             userMoved = false;
-            map.setView(map.unproject(map.project(latlng, zoom).add(offset), zoom), zoom);
+            // Far away (a saved station across town): zoom out to show it along with the rest
+            if (Math.abs(dx) > size.x / 2 || Math.abs(dy) > (size.y - top - bottom) / 2) fitPins(Math.min(map.getZoom(), 15));
+            else map.panBy([dx, dy], { animate: false });
         }
 
         function select(id, from) {
@@ -1270,12 +1279,7 @@
             const pin = pins.find(p => p.id === id);
             if (!pin) return;
             const latlng = pin.marker.getLatLng();
-            if (from === 'list') centerOn(latlng, Math.max(map.getZoom(), 15));
-            else {
-                // A tapped pin only moves the map if the sheet or search bar would cover it
-                const pt = map.latLngToContainerPoint(latlng), size = map.getSize(), { top, bottom } = openArea();
-                if (pt.y < top + 50 || pt.y > size.y - bottom - 20 || pt.x < 50 || pt.x > size.x - 50) centerOn(latlng, map.getZoom());
-            }
+            reveal(latlng);
             layoutPins();
             const row = pin.row;
             $('announce').textContent = `Selected ${pinLabel(row, pin.best)}.`;
@@ -1289,8 +1293,12 @@
         map.on('click', () => { if (sheet.at === 'full') setSheet('peek'); else deselect(); });
 
         function focusStation(id) {
-            state.selected = id;
-            showTab('map');
+            // Coming from Home, start from the view of all the stations with the sheet down
+            if (state.tab !== 'map') {
+                state.selected = null;
+                sheet.at = 'peek';
+                showTab('map');
+            }
             select(id, 'list');
         }
 
