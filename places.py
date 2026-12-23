@@ -2,6 +2,7 @@ import os
 import re
 import threading
 import time
+from contextlib import contextmanager
 from datetime import date, datetime, timezone
 import requests
 
@@ -32,6 +33,15 @@ _points = {}
 _usage = {"day": None, "prices": 0, "points": 0}
 #how many searches each person used today
 _people = {}
+#Failed Google calls don't use up anyone's allowance, but they can't be unlimited
+#either: a few in a row pause lookups for a while, and a day can't have more
+#failures than PLACES_DAILY_LIMIT
+FAILURE_WINDOW_SECONDS = 10 * 60
+FAILURES_PER_PERSON = 3
+FAILURES_FOR_EVERYONE = 8
+_failed = {"prices": 0, "points": 0}
+_in_flight = {"prices": 0, "points": 0}
+_recent_failures = []      # (time, person)
 _lock = threading.Lock()
 #a search that finds nothing close by looks this far before giving up
 WIDE_RADIUS_M = 16000
@@ -61,26 +71,75 @@ class _Search:
     def __init__(self, person):
         self.person = person
         self.counted = False
+        self.day = None
 
 
-def _use_quota(kind, search):
+def _limit_error():
+    return PlacesError("GassyBot has used all of today's price lookups. Try again tomorrow.",
+                       "daily_limit", 429, retry=False)
+
+
+def _roll_day():
+    today = date.today()
+    if _usage["day"] != today:
+        _usage.update(day=today, prices=0, points=0)
+        _failed.update(prices=0, points=0)
+        _people.clear()
+
+
+def _start_call(kind, search):
+    """Set aside one Google call, or raise if there is none to give."""
     with _lock:
-        today = date.today()
-        if _usage["day"] != today:
-            _usage.update(day=today, prices=0, points=0)
-            _people.clear()
+        _roll_day()
+        limit = _setting("PLACES_DAILY_LIMIT", 30)
         #only searches that cost a Google call count; saved results are free
         personal = search.person is not None and not search.counted
         if personal and _people.get(search.person, 0) >= _setting("PLACES_PER_PERSON_LIMIT", 10):
             raise PlacesError("You've used all your searches for today. Try again tomorrow.",
                               "person_limit", 429, retry=False)
-        if _usage[kind] >= _setting("PLACES_DAILY_LIMIT", 30):
-            raise PlacesError("GassyBot has used all of today's price lookups. Try again tomorrow.",
-                              "daily_limit", 429, retry=False)
+        if _usage[kind] >= limit:
+            raise _limit_error()
+
+        if _failed[kind] + _in_flight[kind] >= limit:
+            raise PlacesError("Price lookups are off for today because Google Maps kept failing.",
+                              "lookups_paused", 503, retry=False)
+        since = time.time() - FAILURE_WINDOW_SECONDS
+        _recent_failures[:] = [f for f in _recent_failures if f[0] > since]
+        mine = sum(1 for f in _recent_failures if search.person is not None and f[1] == search.person)
+        if mine >= FAILURES_PER_PERSON or len(_recent_failures) >= FAILURES_FOR_EVERYONE:
+            raise PlacesError("Google Maps isn't answering right now. Please try again in 10 minutes.",
+                              "lookups_paused", 503)
+
         _usage[kind] += 1
+        _in_flight[kind] += 1
         if personal:
             _people[search.person] = _people.get(search.person, 0) + 1
             search.counted = True
+            search.day = _usage["day"]
+
+
+def _finish_call(kind, search, worked):
+    with _lock:
+        _in_flight[kind] -= 1
+        if not worked:
+            _usage[kind] = max(0, _usage[kind] - 1)
+            _failed[kind] += 1
+            _recent_failures.append((time.time(), search.person))
+
+
+@contextmanager
+def _one_search(person):
+    """A person is only charged for a search that gets them an answer."""
+    search = _Search(person)
+    try:
+        yield search
+    except Exception as e:
+        #"couldn't find that zip" is an answer Google charged for, so it still counts
+        if getattr(e, "code", None) != "not_found":
+            with _lock:
+                if search.counted and search.day == _usage["day"] and _people.get(person, 0) > 0:
+                    _people[person] -= 1
+        raise
 
 
 def reset():
@@ -88,7 +147,10 @@ def reset():
     _cache.clear()
     _points.clear()
     _people.clear()
+    _recent_failures.clear()
     _usage.update(day=None, prices=0, points=0)
+    _failed.update(prices=0, points=0)
+    _in_flight.update(prices=0, points=0)
 
 
 def _price_to_float(price):
@@ -142,24 +204,28 @@ def _call_google(url, body, fields, kind, search):
     if not api_key:
         print("GOOGLE_PLACES_API_KEY not set.")
         raise PlacesError("Price lookup isn't set up on the server.", "not_set_up", 500, retry=False)
-    _use_quota(kind, search)
-
     headers = {
         "Content-Type": "application/json",
         "X-Goog-Api-Key": api_key,
         "X-Goog-FieldMask": fields,
     }
+    _start_call(kind, search)
+    worked = False
     try:
-        rsp = requests.post(url, json=body, headers=headers, timeout=15)
-        data = rsp.json()
-    except (requests.RequestException, ValueError) as e:
-        print("Google Places request failed:", type(e).__name__)
-        raise PlacesError("Couldn't reach Google Maps for prices. Please try again.", "network")
-    if "error" in data:
-        #Google's own wording is for developers, so it goes to the log
-        print("Google Places error:", data["error"].get("message"))
-        raise PlacesError("Google Maps couldn't send prices just now. Please try again.")
-    return data
+        try:
+            rsp = requests.post(url, json=body, headers=headers, timeout=15)
+            data = rsp.json()
+        except (requests.RequestException, ValueError) as e:
+            print("Google Places request failed:", type(e).__name__)
+            raise PlacesError("Couldn't reach Google Maps for prices. Please try again.", "network")
+        if rsp.status_code != 200 or "error" in data:
+            #Google's own wording is for developers, so it goes to the log
+            print("Google Places error:", rsp.status_code, data.get("error", {}).get("message"))
+            raise PlacesError("Google Maps couldn't send prices just now. Please try again.")
+        worked = True
+        return data
+    finally:
+        _finish_call(kind, search, worked)
 
 
 def _request(url, body, cache_key, search):
@@ -175,11 +241,16 @@ def _request(url, body, cache_key, search):
     return stations
 
 
-def stations_near(lat, lng, radius_m=5000, person=None, search=None):
+def stations_near(lat, lng, radius_m=5000, person=None):
     """Closest gas stations to a coordinate, nearest first.
 
     `person` says whose daily limit this counts against (None: no personal limit).
     """
+    with _one_search(person) as search:
+        return _nearby(lat, lng, radius_m, search)
+
+
+def _nearby(lat, lng, radius_m, search):
     #rounding to ~1km means nearby lookups share the same cached result
     key = ("near", round(lat, 2), round(lng, 2), radius_m)
     body = {
@@ -193,7 +264,7 @@ def stations_near(lat, lng, radius_m=5000, person=None, search=None):
             }
         },
     }
-    return _request(NEARBY_URL, body, key, search or _Search(person))
+    return _request(NEARBY_URL, body, key, search)
 
 
 def _pick_place(places, zip_code):
@@ -239,12 +310,12 @@ def find_point(query, search):
 
 def stations_for_place(query, person=None):
     """Gas stations around a zip code or town, plus the point we searched around."""
-    search = _Search(person)
-    point = find_point(query, search)
-    stations = stations_near(point["lat"], point["lng"], search=search)
-    if not stations:
-        stations = stations_near(point["lat"], point["lng"], radius_m=WIDE_RADIUS_M, search=search)
-    return stations, point
+    with _one_search(person) as search:
+        point = find_point(query, search)
+        stations = _nearby(point["lat"], point["lng"], 5000, search)
+        if not stations:
+            stations = _nearby(point["lat"], point["lng"], WIDE_RADIUS_M, search)
+        return stations, point
 
 
 def cheapest(stations, fuel="Regular", limit=5):

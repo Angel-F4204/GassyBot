@@ -147,5 +147,69 @@ class PerPersonLimit(ApiCase):
             self.assertEqual(self.near(1, ip="2001:db8::2").status_code, 429)
 
 
+class FailedLookups(ApiCase):
+    def near(self, n=0, ip="203.0.113.1"):
+        return self.client.get(f"/api/nearby?lat={40 + n / 10}&lng=-74", environ_base={"REMOTE_ADDR": ip})
+
+    def broken(self):
+        self.post.side_effect = requests.ConnectionError()
+
+    def working(self):
+        self.post.side_effect = None
+        self.post.return_value = google({"places": [STATION]})
+
+    def later(self, seconds):
+        return mock.patch.object(places.time, "time", return_value=places.time.time() + seconds)
+
+    def test_failures_do_not_use_up_searches(self):
+        self.broken()
+        self.near()
+        self.near()
+        self.assertEqual((places._people["203.0.113.1"], places._usage["prices"]), (0, 0))
+        self.working()
+        with mock.patch.dict(os.environ, {"PLACES_PER_PERSON_LIMIT": "1", "PLACES_DAILY_LIMIT": "3"}):
+            self.assertEqual(self.near().status_code, 200)
+
+    def test_hammering_retry_pauses_that_person_for_a_while_only(self):
+        self.broken()
+        codes = [self.near().json["code"] for _ in range(10)]
+        self.assertEqual(self.post.call_count, places.FAILURES_PER_PERSON)
+        self.assertEqual(codes[-1], "lookups_paused")
+        self.working()
+        self.assertEqual(self.near(1, ip="203.0.113.2").status_code, 200)
+        with self.later(places.FAILURE_WINDOW_SECONDS + 1):
+            self.assertEqual(self.near().status_code, 200)
+
+    def test_an_outage_stops_paid_calls_for_everyone(self):
+        self.broken()
+        for n in range(50):
+            self.near(n, ip=f"198.51.100.{n}")
+        self.assertEqual(self.post.call_count, places.FAILURES_FOR_EVERYONE)
+
+    def test_failures_in_a_day_are_capped(self):
+        self.broken()
+        #the date is pinned, so moving the clock doesn't start a new day
+        with mock.patch.dict(os.environ, {"PLACES_DAILY_LIMIT": "5"}), \
+                mock.patch.object(places, "date", **{"today.return_value": "today"}):
+            for hour in range(20):
+                with self.later(hour * 3600):
+                    self.near(hour, ip=f"198.51.100.{hour}")
+        self.assertEqual(self.post.call_count, 5)
+
+    def test_error_status_without_an_error_body_is_a_failure(self):
+        self.post.return_value = mock.Mock(status_code=503, **{"json.return_value": {}})
+        self.assertEqual(self.near().status_code, 502)
+        self.assertEqual(places._usage["prices"], 0)
+
+    def test_zip_search_that_fails_halfway_is_not_charged(self):
+        self.post.side_effect = [google({"places": [zip_result()]}), requests.Timeout()]
+        self.client.get("/api/search?q=10001", environ_base={"REMOTE_ADDR": "203.0.113.1"})
+        self.assertEqual(places._people["203.0.113.1"], 0)
+
+    def test_unknown_zip_still_counts(self):
+        self.client.get("/api/search?q=99999", environ_base={"REMOTE_ADDR": "203.0.113.1"})
+        self.assertEqual(places._people["203.0.113.1"], 1)
+
+
 if __name__ == "__main__":
     unittest.main()
