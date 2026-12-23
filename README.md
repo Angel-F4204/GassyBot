@@ -79,3 +79,15 @@ With them, people can sign in and their saved stations follow them to every devi
     FIREBASE_PROJECT_ID=your-project
     FIREBASE_APP_ID=...
     ```
+
+## Next steps
+
+Live at https://gassybot.onrender.com (Render free tier, deploys from `main`). Status as of Dec 2026: working and up to date.
+
+- [ ] **Zip searches can reach too far.** Searching a zip sometimes returns stations 10+ miles away. Add a
+      location bias around the zip's center in `places.py` (`searchText`) so results stay local.
+- [ ] **Daily lookup limit resets when the free server sleeps.** The counter in `places.py` is in memory. Store it
+      somewhere that survives restarts if it ever matters (it hasn't so far).
+- [ ] *(Optional)* Firebase sign-in, only if saved stations should follow you to a second device. Steps are above.
+- [ ] *(Optional)* The Discord bot part isn't hosted. It only runs when `DISCORD_BOT_TOKEN` is set.
+- `feature/gas-near-me` and `main` hold the same commits, so no merge is needed.
