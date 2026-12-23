@@ -235,9 +235,8 @@ def _request(url, body, cache_key, search):
 
     data = _call_google(url, body, FIELDS, "prices", search)
     stations = [_parse_station(p) for p in data.get("places", [])]
-    #don't remember an empty answer, so the next try asks Google again
-    if stations:
-        _cache[cache_key] = (time.time(), stations)
+    #"no stations here" is remembered too, or rural zips would be paid for every time
+    _cache[cache_key] = (time.time(), stations)
     return stations
 
 

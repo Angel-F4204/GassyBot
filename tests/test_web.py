@@ -222,5 +222,15 @@ class ZipAfterPriceLimit(ApiCase):
         self.assertEqual(places._people.get("203.0.113.2", 0), 0)
 
 
+class NothingNearby(ApiCase):
+    def test_a_rural_zip_is_only_paid_for_once(self):
+        self.post.side_effect = [google({"places": [zip_result()]}), google({}), google({})]
+        for _ in range(3):
+            rsp = self.client.get("/api/search?q=10001", environ_base={"REMOTE_ADDR": "203.0.113.1"})
+            self.assertEqual((rsp.status_code, rsp.json["stations"]), (200, []))
+        self.assertEqual(self.post.call_count, 3)
+        self.assertEqual(places._people["203.0.113.1"], 1)
+
+
 if __name__ == "__main__":
     unittest.main()
