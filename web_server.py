@@ -1,5 +1,7 @@
 from flask import Flask, render_template, jsonify, request, send_from_directory
 from threading import Thread
+from werkzeug.exceptions import HTTPException
+import math
 import os
 from dotenv import load_dotenv
 from get_gas_prices import get_gas_prices
@@ -37,6 +39,21 @@ def service_worker():
 def manifest():
     return send_from_directory(app.static_folder, 'manifest.webmanifest', mimetype='application/manifest+json')
 
+def error_reply(message, code, status, retry=False):
+    return jsonify({"error": message, "code": code, "retry": retry}), status
+
+@app.errorhandler(places.PlacesError)
+def places_failed(e):
+    return error_reply(str(e), e.code, e.status, e.retry)
+
+@app.errorhandler(Exception)
+def unexpected_error(e):
+    # The app always expects JSON from /api, never an HTML error page
+    if isinstance(e, HTTPException):
+        return e
+    app.logger.exception("Unexpected error")
+    return error_reply("Something went wrong on our side. Please try again.", "server", 500, retry=True)
+
 @app.route('/api/data')
 def api_data():
     # State average (CollectAPI), kept for the original dashboard
@@ -50,22 +67,18 @@ def api_nearby():
         lat = float(request.args["lat"])
         lng = float(request.args["lng"])
     except (KeyError, ValueError):
-        return jsonify({"error": "lat and lng are required"}), 400
-    try:
-        return jsonify({"stations": places.stations_near(lat, lng)})
-    except RuntimeError as e:
-        return jsonify({"error": str(e)}), 502
+        return error_reply("lat and lng are required", "bad_request", 400)
+    if not (math.isfinite(lat) and math.isfinite(lng) and abs(lat) <= 90 and abs(lng) <= 180):
+        return error_reply("That location isn't valid.", "bad_request", 400)
+    return jsonify({"stations": places.stations_near(lat, lng)})
 
 @app.route('/api/search')
 def api_search():
     # Same thing but for a typed zip code / town
     query = request.args.get("q", "").strip()
-    if not query:
-        return jsonify({"error": "q is required"}), 400
-    try:
-        return jsonify({"stations": places.stations_for_place(query)})
-    except RuntimeError as e:
-        return jsonify({"error": str(e)}), 502
+    if not query or len(query) > 80:
+        return error_reply("Type a zip code or town to search.", "bad_request", 400)
+    return jsonify({"stations": places.stations_for_place(query)})
 
 def run():
     # Use PORT env var if available (Clouds usage), else 5000

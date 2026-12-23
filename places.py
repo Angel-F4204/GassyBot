@@ -25,6 +25,17 @@ _cache = {}
 _usage = {"day": None, "count": 0}
 
 
+class PlacesError(RuntimeError):
+    """A lookup failed. The message is safe to show to people."""
+
+    def __init__(self, message, code="google_error", status=502, retry=True):
+        super().__init__(message)
+        self.code = code
+        self.status = status
+        #whether trying again right away could work
+        self.retry = retry
+
+
 def _daily_limit():
     return int(os.getenv("PLACES_DAILY_LIMIT", "30"))
 
@@ -38,6 +49,12 @@ def _use_quota():
         return False
     _usage["count"] += 1
     return True
+
+
+def reset():
+    """Forget cached results and counters (used by the tests)."""
+    _cache.clear()
+    _usage.update(day=None, count=0)
 
 
 def _price_to_float(price):
@@ -93,19 +110,27 @@ def _request(url, body, cache_key):
 
     api_key = os.getenv("GOOGLE_PLACES_API_KEY")
     if not api_key:
-        raise RuntimeError("GOOGLE_PLACES_API_KEY not set.")
+        print("GOOGLE_PLACES_API_KEY not set.")
+        raise PlacesError("Price lookup isn't set up on the server.", "not_set_up", 500, retry=False)
     if not _use_quota():
-        raise RuntimeError("Daily Google Places limit reached, try again tomorrow.")
+        raise PlacesError("GassyBot has used all of today's price lookups. Try again tomorrow.",
+                          "daily_limit", 429, retry=False)
 
     headers = {
         "Content-Type": "application/json",
         "X-Goog-Api-Key": api_key,
         "X-Goog-FieldMask": FIELDS,
     }
-    rsp = requests.post(url, json=body, headers=headers, timeout=15)
-    data = rsp.json()
+    try:
+        rsp = requests.post(url, json=body, headers=headers, timeout=15)
+        data = rsp.json()
+    except (requests.RequestException, ValueError) as e:
+        print("Google Places request failed:", type(e).__name__)
+        raise PlacesError("Couldn't reach Google Maps for prices. Please try again.", "network")
     if "error" in data:
-        raise RuntimeError(data["error"].get("message", "Google Places error"))
+        #Google's own wording is for developers, so it goes to the log
+        print("Google Places error:", data["error"].get("message"))
+        raise PlacesError("Google Maps couldn't send prices just now. Please try again.")
 
     stations = [_parse_station(p) for p in data.get("places", [])]
     #don't remember an empty answer, so the next try asks Google again
