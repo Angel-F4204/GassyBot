@@ -532,14 +532,15 @@
             return Ranking.rank(stations, { fuel: p.fuel, sort: p.sort, mpg: p.mpg, tank: p.tank, fetchedAt });
         }
         const ranked = () => state.results ? rankStations(state.results.stations, state.results.at) : [];
-        const byValue = () => state.prefs.sort === 'value';
+        const byValue = () => state.prefs.sort === 'value';        // what was asked for
+        const usingValue = () => !!ranked().byValue;              // what could really be worked out
         // "0.4 mi away" around you, "0.4 mi from 10001" after a search
         function distText(dist) {
             const r = state.results;
             if (dist === null || dist === undefined) return 'Distance unknown';
             return `${dist.toFixed(1)} mi ${r && !r.nearMe ? 'from ' + (r.query || 'there') : 'away'}`;
         }
-        const costText = row => byValue() && row.cost !== null ? `About ${money(row.cost)} to fill up, drive included` : '';
+        const costText = row => usingValue() && row.cost !== null ? `About ${money(row.cost)} to fill up, drive included` : '';
         const isFav = id => state.prefs.favorites.some(f => f.id === id);
         const firstName = () => {
             const u = state.user;
@@ -559,8 +560,10 @@
             choices(`${view}-sorts`, 'sort', Object.entries(SORTS), byValue() ? 'value' : 'price');
             choices(`${view}-fuels`, 'fuel', FUELS.map(f => [f, f]), state.prefs.fuel);
             $(`${view}-hint`).hidden = !byValue();
-            $(`${view}-hint`).innerHTML = `Counts the drive there and back: ${Ranking.mpgOf(state.prefs.mpg)} MPG, ${Ranking.tankOf(state.prefs.tank)} gallon tank.`
-                + `<button class="text-btn" type="button" data-goto="account" data-key="${view}-car">Change</button>`;
+            $(`${view}-hint`).innerHTML = ranked().valueBlocked
+                ? 'Can\u2019t work out best value: miles are missing for some stations. Sorted by price instead.'
+                : `Counts the drive there and back: ${Ranking.mpgOf(state.prefs.mpg)} MPG, ${Ranking.tankOf(state.prefs.tank)} gallon tank.`
+                    + `<button class="text-btn" type="button" data-goto="account" data-key="${view}-car">Change</button>`;
         }
         function setFuel(f) {
             state.prefs.fuel = f;
@@ -583,7 +586,7 @@
         function announceBest() {
             const top = ranked()[0];
             if (!top || !top.price) return;
-            const label = top.outdated ? 'Lowest listed price, may be outdated' : SORTS[byValue() ? 'value' : 'price'];
+            const label = top.outdated ? 'Lowest listed price, may be outdated' : SORTS[usingValue() ? 'value' : 'price'];
             $('announce').textContent = `${label}: ${top.station.name}, ${money(top.price.price)} ${state.prefs.fuel}, ${distText(top.dist)}.`;
         }
 
@@ -730,7 +733,7 @@
             const fl = state.prefs.fuel.toLowerCase();
             const priced = ranked().filter(row => row.price);
             const r = state.results;
-            const kind = byValue() ? 'Best value' : 'Cheapest';
+            const kind = (priced.length ? usingValue() : byValue()) ? 'Best value' : 'Cheapest';
             let footer = '';
             if (state.loading && r) footer = `<div class="checked"><span><span class="spin"></span>&nbsp; ${state.slow ? 'Waking up the server…' : 'Updating…'}</span></div>`;
             else if (r) footer = `<div class="checked"><span>Checked ${agoText(r.at)}</span><button class="text-btn" type="button" id="refresh-btn" data-key="refresh">${icon('refresh')} Refresh</button></div>`;
@@ -751,9 +754,9 @@
                 const warn = top.outdated ? '<span class="pill orange">May be outdated</span>' : '';
                 // Only compare with another recent price
                 const saving = next && !top.outdated && !next.outdated
-                    ? (byValue() ? next.cost - top.cost : next.price.price - top.price.price) : 0;
+                    ? (usingValue() ? next.cost - top.cost : next.price.price - top.price.price) : 0;
                 const second = saving >= 0.01
-                    ? `${money(saving)} ${byValue() ? 'cheaper per fill-up than' : 'less than'} the next best` : '';
+                    ? `${money(saving)} ${usingValue() ? 'cheaper per fill-up than' : 'less than'} the next best` : '';
                 $('hero').innerHTML = `<h2 class="label">${top.outdated ? 'Lowest listed' : kind} ${fl} ${esc(r.label)}</h2>
                     <div class="big">$${dollars}<span class="cents">.${cents}</span><small>/gal</small></div>
                     <div class="where">${esc(s.name)}</div>
@@ -787,7 +790,7 @@
         function stationHtml(row, { list, best = false, actions = false }) {
             const s = row.station, p = row.price, id = esc(s.id), on = isFav(s.id);
             const tags = [
-                best ? `<span class="badge">${byValue() ? 'BEST VALUE' : 'CHEAPEST'}</span>` : '',
+                best ? `<span class="badge">${usingValue() ? 'BEST VALUE' : 'CHEAPEST'}</span>` : '',
                 row.outdated ? '<span class="badge warn">May be outdated</span>' : '',
             ].join('');
             return `<li class="station ${best ? 'best' : ''}">

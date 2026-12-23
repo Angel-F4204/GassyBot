@@ -61,3 +61,26 @@ test('age wording', () => {
     assert.strictEqual(R.ageText(12.3), 'Updated 12 days ago');
     assert.strictEqual(R.ageText(null), 'Price age unknown');
 });
+
+const ranked = stations => R.rank(stations, { fuel: 'Regular', now: NOW, sort: 'value' });
+
+test('no miles at all: no best value, sorted by price instead', () => {
+    const rows = ranked([station('dear', 3.29, 1), station('cheap', 3.05, 1)]);
+    assert.strictEqual(rows.byValue, false);
+    assert.strictEqual(rows.valueBlocked, true);
+    assert.strictEqual(rows[0].station.id, 'cheap');
+});
+
+test('a much cheaper station with no miles is not beaten by one that has them', () => {
+    const rows = ranked([station('dear', 3.9, 1, 0.5), station('cheap', 2.0, 1)]);
+    assert.strictEqual(rows.byValue, false);
+    assert.strictEqual(rows[0].station.id, 'cheap');
+});
+
+test('a missing station that could not win anyway does not block best value', () => {
+    const rows = ranked([station('near', 3.1, 1, 0.5), station('nowhere', 3.9, 1)]);
+    assert.strictEqual(rows.byValue, true);
+    assert.strictEqual(rows.valueBlocked, false);
+    assert.strictEqual(rows[0].station.id, 'near');
+});
+

@@ -49,6 +49,17 @@
         return price * (tankOf(tank) + 2 * dist / mpgOf(mpg));
     }
 
+    // "Best value" is only fair when no station with unknown miles could turn out to be it.
+    // Such a station costs at least a full tank at its price, however close it is.
+    function canCompareValue(rows, tank) {
+        const recent = rows.filter(r => r.price && !r.outdated);
+        const candidates = recent.length ? recent : rows.filter(r => r.price);
+        const known = candidates.filter(r => r.cost !== null);
+        if (!known.length) return false;
+        const best = Math.min(...known.map(r => r.cost));
+        return candidates.every(r => r.cost !== null || r.price.price * tankOf(tank) >= best);
+    }
+
     // Best first. Recent prices always beat outdated ones; stations with no price go last.
     function rank(stations, { fuel, sort = 'price', mpg, tank, fetchedAt, now = Date.now() }) {
         const rows = stations.map(station => {
@@ -61,11 +72,16 @@
                 cost: price ? tripCost(price.price, dist, mpg, tank) : null,
             };
         });
+        // When value can't be judged, sort by price and let the screen say so
+        const byValue = sort === 'value' && canCompareValue(rows, tank);
         const group = r => !r.price ? 2 : r.outdated ? 1 : 0;
-        const amount = r => !r.price ? 0 : sort === 'value' ? (r.cost ?? Infinity) : r.price.price;
+        const amount = r => !r.price ? 0 : byValue ? (r.cost ?? Infinity) : r.price.price;
         const far = r => r.dist ?? Infinity;
         const compare = (x, y) => (x === y ? 0 : x - y);
-        return rows.sort((a, b) => compare(group(a), group(b)) || compare(amount(a), amount(b)) || compare(far(a), far(b)));
+        rows.sort((a, b) => compare(group(a), group(b)) || compare(amount(a), amount(b)) || compare(far(a), far(b)));
+        rows.byValue = byValue;    // whether the order really is by value
+        rows.valueBlocked = sort === 'value' && !byValue && rows.some(r => r.price);
+        return rows;
     }
 
     const api = { OUTDATED_DAYS, DEFAULT_MPG, DEFAULT_TANK, ageDays, isOutdated, ageText, miles, mpgOf, tankOf, tripCost, rank };
