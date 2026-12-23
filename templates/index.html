@@ -584,9 +584,9 @@
         function showBest() { document.querySelector('.sheet').scrollTop = 0; }
         // Screen readers hear the answer when it changes
         function announceBest() {
-            const top = ranked()[0];
+            const rows = ranked(), top = rows[0];
             if (!top || !top.price) return;
-            const label = top.outdated ? 'Lowest listed price, may be outdated' : SORTS[usingValue() ? 'value' : 'price'];
+            const label = Ranking.headline(rows) + (top.outdated ? ', may be outdated' : '');
             $('announce').textContent = `${label}: ${top.station.name}, ${money(top.price.price)} ${state.prefs.fuel}, ${distText(top.dist)}.`;
         }
 
@@ -757,7 +757,7 @@
                     ? (usingValue() ? next.cost - top.cost : next.price.price - top.price.price) : 0;
                 const second = saving >= 0.01
                     ? `${money(saving)} ${usingValue() ? 'cheaper per fill-up than' : 'less than'} the next best` : '';
-                $('hero').innerHTML = `<h2 class="label">${top.outdated ? 'Lowest listed' : kind} ${fl} ${esc(r.label)}</h2>
+                $('hero').innerHTML = `<h2 class="label">${Ranking.headline(ranked())} ${fl} ${esc(r.label)}</h2>
                     <div class="big">$${dollars}<span class="cents">.${cents}</span><small>/gal</small></div>
                     <div class="where">${esc(s.name)}</div>
                     <div class="meta">${esc(distText(top.dist))}</div>

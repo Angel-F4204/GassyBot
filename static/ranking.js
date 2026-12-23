@@ -84,7 +84,16 @@
         return rows;
     }
 
-    const api = { OUTDATED_DAYS, DEFAULT_MPG, DEFAULT_TANK, ageDays, isOutdated, ageText, miles, mpgOf, tankOf, tripCost, rank };
+    // What to call the first station. "Lowest listed" only if no listed price is lower.
+    function headline(rows) {
+        const top = rows[0];
+        if (!top || !top.price) return '';
+        if (!top.outdated) return rows.byValue ? 'Best value' : 'Cheapest';
+        const lowest = rows.every(r => !r.price || r.price.price >= top.price.price);
+        return lowest ? 'Lowest listed' : 'Best of the older prices';
+    }
+
+    const api = { OUTDATED_DAYS, DEFAULT_MPG, DEFAULT_TANK, ageDays, isOutdated, ageText, miles, mpgOf, tankOf, tripCost, rank, headline };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.Ranking = api;
 })(this);

@@ -84,3 +84,17 @@ test('a missing station that could not win anyway does not block best value', ()
     assert.strictEqual(rows[0].station.id, 'near');
 });
 
+test('"Lowest listed" is only used for the lowest price', () => {
+    const list = [station('far', 2.9, 200, 20), station('near', 3.0, 200, 0.2)];
+    const byValue = ranked(list);
+    assert.strictEqual(byValue[0].station.id, 'near');
+    assert.strictEqual(R.headline(byValue), 'Best of the older prices');
+    const byPrice = R.rank(list, { fuel: 'Regular', now: NOW });
+    assert.strictEqual(R.headline(byPrice), 'Lowest listed');
+});
+
+test('headline for recent prices', () => {
+    const list = [station('a', 3.0, 1, 1)];
+    assert.strictEqual(R.headline(ranked(list)), 'Best value');
+    assert.strictEqual(R.headline(R.rank(list, { fuel: 'Regular', now: NOW })), 'Cheapest');
+});
