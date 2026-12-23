@@ -211,5 +211,16 @@ class FailedLookups(ApiCase):
         self.assertEqual(places._people["203.0.113.1"], 1)
 
 
+class ZipAfterPriceLimit(ApiCase):
+    def test_no_call_and_no_charge(self):
+        self.post.return_value = google({"places": [STATION]})
+        with mock.patch.dict(os.environ, {"PLACES_DAILY_LIMIT": "1"}):
+            self.client.get("/api/nearby?lat=40&lng=-74", environ_base={"REMOTE_ADDR": "203.0.113.1"})
+            rsp = self.client.get("/api/search?q=10001", environ_base={"REMOTE_ADDR": "203.0.113.2"})
+        self.assertEqual(rsp.json["code"], "daily_limit")
+        self.assertEqual(self.post.call_count, 1)
+        self.assertEqual(places._people.get("203.0.113.2", 0), 0)
+
+
 if __name__ == "__main__":
     unittest.main()
