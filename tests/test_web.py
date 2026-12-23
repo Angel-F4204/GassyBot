@@ -232,5 +232,16 @@ class NothingNearby(ApiCase):
         self.assertEqual(places._people["203.0.113.1"], 1)
 
 
+class WrongPostalCode(ApiCase):
+    def test_another_zip_is_not_accepted(self):
+        other = zip_result(34, -118, "Beverly Hills, CA 90210, USA")
+        self.assertIsNone(places._pick_place([other], "10001"))
+        self.assertIs(places._pick_place([other, right := zip_result()], "10001"), right)
+
+    def test_search_says_not_found(self):
+        self.post.return_value = google({"places": [zip_result(address="Beverly Hills, CA 90210, USA")]})
+        self.assertEqual(self.client.get("/api/search?q=10001").json["code"], "not_found")
+
+
 if __name__ == "__main__":
     unittest.main()

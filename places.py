@@ -272,7 +272,7 @@ def _pick_place(places, zip_code):
     if not zip_code:
         return places[0] if places else None
     for p in places:
-        if "postal_code" in p.get("types", []):
+        if "postal_code" in p.get("types", []) and re.search(rf"\b{zip_code}\b", p.get("formattedAddress", "")):
             return p
     #otherwise anything whose address is in that zip ("NY 10001"), not a house number
     in_zip = re.compile(rf"(\b[A-Z]{{2}} {zip_code}\b|^{zip_code}\b,)")
