@@ -98,5 +98,54 @@ class ZipSearch(ApiCase):
         self.assertEqual(self.post.call_count, 2)
 
 
+class PerPersonLimit(ApiCase):
+    def setUp(self):
+        super().setUp()
+        self.post.return_value = google({"places": [STATION]})
+
+    def near(self, n, ip="203.0.113.1", **headers):
+        #every lat is a new spot, so it can't come from the cache
+        return self.client.get(f"/api/nearby?lat={40 + n / 10}&lng=-74",
+                               environ_base={"REMOTE_ADDR": ip}, headers=headers)
+
+    def test_ten_a_day_then_stop(self):
+        self.assertEqual({self.near(n).status_code for n in range(10)}, {200})
+        rsp = self.near(10)
+        self.assertEqual((rsp.status_code, rsp.json["code"], rsp.json["retry"]), (429, "person_limit", False))
+        self.assertEqual(self.post.call_count, 10)
+        #someone else still can, and so can saved results
+        self.assertEqual(self.near(10, ip="203.0.113.2").status_code, 200)
+        self.assertEqual(self.near(0).status_code, 200)
+
+    def test_setting(self):
+        with mock.patch.dict(os.environ, {"PLACES_PER_PERSON_LIMIT": "1"}):
+            self.assertEqual(self.near(0).status_code, 200)
+            self.assertEqual(self.near(1).status_code, 429)
+
+    def test_new_day_resets(self):
+        with mock.patch.dict(os.environ, {"PLACES_PER_PERSON_LIMIT": "1"}):
+            self.near(0)
+            places._usage["day"] = None
+            self.assertEqual(self.near(1).status_code, 200)
+
+    def test_zip_search_counts_once(self):
+        self.post.side_effect = [google({"places": [zip_result()]}), google({"places": [STATION]})]
+        with mock.patch.dict(os.environ, {"PLACES_PER_PERSON_LIMIT": "1"}):
+            self.assertEqual(self.client.get("/api/search?q=10001").status_code, 200)
+        self.assertEqual(list(places._people.values()), [1])
+        self.assertEqual((places._usage["points"], places._usage["prices"]), (1, 1))
+
+    def test_faked_forwarded_header_does_not_reset_the_limit(self):
+        with mock.patch.dict(os.environ, {"PLACES_PER_PERSON_LIMIT": "1", "RENDER": "true"}):
+            real = {"CF-Connecting-IP": "198.51.100.7"}
+            self.near(0, **real, **{"X-Forwarded-For": "1.1.1.1"})
+            self.assertEqual(self.near(1, **real, **{"X-Forwarded-For": "2.2.2.2"}).status_code, 429)
+
+    def test_ipv6_addresses_in_one_block_are_one_person(self):
+        with mock.patch.dict(os.environ, {"PLACES_PER_PERSON_LIMIT": "1"}):
+            self.near(0, ip="2001:db8::1")
+            self.assertEqual(self.near(1, ip="2001:db8::2").status_code, 429)
+
+
 if __name__ == "__main__":
     unittest.main()

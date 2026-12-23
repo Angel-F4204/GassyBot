@@ -1,5 +1,6 @@
 import os
 import re
+import threading
 import time
 from datetime import date, datetime, timezone
 import requests
@@ -29,6 +30,9 @@ _points = {}
 #"prices" are the expensive station lookups, "points" the cheap zip/town lookups.
 #Each gets PLACES_DAILY_LIMIT a day, so finding a zip doesn't cost a price lookup
 _usage = {"day": None, "prices": 0, "points": 0}
+#how many searches each person used today
+_people = {}
+_lock = threading.Lock()
 #a search that finds nothing close by looks this far before giving up
 WIDE_RADIUS_M = 16000
 
@@ -44,24 +48,46 @@ class PlacesError(RuntimeError):
         self.retry = retry
 
 
-def _daily_limit():
-    return int(os.getenv("PLACES_DAILY_LIMIT", "30"))
+def _setting(name, default):
+    try:
+        return int(os.getenv(name, default))
+    except ValueError:
+        return default
 
 
-def _use_quota(kind):
-    today = date.today()
-    if _usage["day"] != today:
-        _usage.update(day=today, prices=0, points=0)
-    if _usage[kind] >= _daily_limit():
-        return False
-    _usage[kind] += 1
-    return True
+class _Search:
+    """One search by one person. It can take several Google calls but counts once."""
+
+    def __init__(self, person):
+        self.person = person
+        self.counted = False
+
+
+def _use_quota(kind, search):
+    with _lock:
+        today = date.today()
+        if _usage["day"] != today:
+            _usage.update(day=today, prices=0, points=0)
+            _people.clear()
+        #only searches that cost a Google call count; saved results are free
+        personal = search.person is not None and not search.counted
+        if personal and _people.get(search.person, 0) >= _setting("PLACES_PER_PERSON_LIMIT", 10):
+            raise PlacesError("You've used all your searches for today. Try again tomorrow.",
+                              "person_limit", 429, retry=False)
+        if _usage[kind] >= _setting("PLACES_DAILY_LIMIT", 30):
+            raise PlacesError("GassyBot has used all of today's price lookups. Try again tomorrow.",
+                              "daily_limit", 429, retry=False)
+        _usage[kind] += 1
+        if personal:
+            _people[search.person] = _people.get(search.person, 0) + 1
+            search.counted = True
 
 
 def reset():
     """Forget cached results and counters (used by the tests)."""
     _cache.clear()
     _points.clear()
+    _people.clear()
     _usage.update(day=None, prices=0, points=0)
 
 
@@ -111,14 +137,12 @@ def _parse_station(place):
     }
 
 
-def _call_google(url, body, fields, kind):
+def _call_google(url, body, fields, kind, search):
     api_key = os.getenv("GOOGLE_PLACES_API_KEY")
     if not api_key:
         print("GOOGLE_PLACES_API_KEY not set.")
         raise PlacesError("Price lookup isn't set up on the server.", "not_set_up", 500, retry=False)
-    if not _use_quota(kind):
-        raise PlacesError("GassyBot has used all of today's price lookups. Try again tomorrow.",
-                          "daily_limit", 429, retry=False)
+    _use_quota(kind, search)
 
     headers = {
         "Content-Type": "application/json",
@@ -138,12 +162,12 @@ def _call_google(url, body, fields, kind):
     return data
 
 
-def _request(url, body, cache_key):
+def _request(url, body, cache_key, search):
     cached = _cache.get(cache_key)
     if cached and time.time() - cached[0] < CACHE_SECONDS:
         return cached[1]
 
-    data = _call_google(url, body, FIELDS, "prices")
+    data = _call_google(url, body, FIELDS, "prices", search)
     stations = [_parse_station(p) for p in data.get("places", [])]
     #don't remember an empty answer, so the next try asks Google again
     if stations:
@@ -151,8 +175,11 @@ def _request(url, body, cache_key):
     return stations
 
 
-def stations_near(lat, lng, radius_m=5000):
-    """Closest gas stations to a coordinate, nearest first."""
+def stations_near(lat, lng, radius_m=5000, person=None, search=None):
+    """Closest gas stations to a coordinate, nearest first.
+
+    `person` says whose daily limit this counts against (None: no personal limit).
+    """
     #rounding to ~1km means nearby lookups share the same cached result
     key = ("near", round(lat, 2), round(lng, 2), radius_m)
     body = {
@@ -166,7 +193,7 @@ def stations_near(lat, lng, radius_m=5000):
             }
         },
     }
-    return _request(NEARBY_URL, body, key)
+    return _request(NEARBY_URL, body, key, search or _Search(person))
 
 
 def _pick_place(places, zip_code):
@@ -182,7 +209,7 @@ def _pick_place(places, zip_code):
     return next((p for p in places if in_zip.search(p.get("formattedAddress", ""))), None)
 
 
-def find_point(query):
+def find_point(query, search):
     """Turn a zip code or town into {"lat": ..., "lng": ...}."""
     query = " ".join(query.split())
     key = query.lower()
@@ -199,7 +226,8 @@ def find_point(query):
         "regionCode": "US",
     }
     #only asking for the location keeps this on a much cheaper price tier
-    data = _call_google(TEXT_URL, body, "places.location,places.formattedAddress,places.types", "points")
+    data = _call_google(TEXT_URL, body, "places.location,places.formattedAddress,places.types",
+                        "points", search)
     place = _pick_place(data.get("places", []), zip_code)
     if not place:
         raise PlacesError(f"Couldn't find \"{query}\". Check the zip code or town name.",
@@ -209,12 +237,13 @@ def find_point(query):
     return point
 
 
-def stations_for_place(query):
+def stations_for_place(query, person=None):
     """Gas stations around a zip code or town, plus the point we searched around."""
-    point = find_point(query)
-    stations = stations_near(point["lat"], point["lng"])
+    search = _Search(person)
+    point = find_point(query, search)
+    stations = stations_near(point["lat"], point["lng"], search=search)
     if not stations:
-        stations = stations_near(point["lat"], point["lng"], radius_m=WIDE_RADIUS_M)
+        stations = stations_near(point["lat"], point["lng"], radius_m=WIDE_RADIUS_M, search=search)
     return stations, point
 
 

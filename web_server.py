@@ -1,6 +1,7 @@
 from flask import Flask, render_template, jsonify, request, send_from_directory
 from threading import Thread
 from werkzeug.exceptions import HTTPException
+import ipaddress
 import math
 import os
 from dotenv import load_dotenv
@@ -27,6 +28,28 @@ def firebase_config():
 @app.route('/')
 def home():
     return render_template('index.html', firebase_config=firebase_config())
+
+def client_ip():
+    """The visitor's address, used only for the per-person search limit.
+
+    Hosts put a proxy in front, so the real address is in a header. Only headers the
+    host's proxy overwrites are trusted; X-Forwarded-For can be faked by the visitor.
+    """
+    header = os.getenv("CLIENT_IP_HEADER")
+    if not header:
+        if os.getenv("RENDER"):
+            header = "CF-Connecting-IP"      # Render is behind Cloudflare
+        elif os.getenv("RAILWAY_PUBLIC_DOMAIN") or os.getenv("RAILWAY_STATIC_URL"):
+            header = "X-Real-IP"
+    address = (header and request.headers.get(header, "").split(",")[0].strip()) or request.remote_addr or ""
+    try:
+        ip = ipaddress.ip_address(address)
+    except ValueError:
+        return address
+    # One phone gets many IPv6 addresses from the same /64 block
+    if ip.version == 6:
+        return str(ipaddress.ip_network(f"{ip}/64", strict=False))
+    return str(ip)
 
 # The service worker has to be served from the root so it covers the whole app
 @app.route('/sw.js')
@@ -70,7 +93,7 @@ def api_nearby():
         return error_reply("lat and lng are required", "bad_request", 400)
     if not (math.isfinite(lat) and math.isfinite(lng) and abs(lat) <= 90 and abs(lng) <= 180):
         return error_reply("That location isn't valid.", "bad_request", 400)
-    return jsonify({"stations": places.stations_near(lat, lng)})
+    return jsonify({"stations": places.stations_near(lat, lng, person=client_ip())})
 
 @app.route('/api/search')
 def api_search():
@@ -78,7 +101,7 @@ def api_search():
     query = request.args.get("q", "").strip()
     if not query or len(query) > 80:
         return error_reply("Type a zip code or town to search.", "bad_request", 400)
-    stations, origin = places.stations_for_place(query)
+    stations, origin = places.stations_for_place(query, person=client_ip())
     return jsonify({"stations": stations, "origin": origin})
 
 def run():
