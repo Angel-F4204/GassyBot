@@ -47,10 +47,13 @@ def get_eia_ny_weekly():
         return "EIA error: no API key set. Set EIA_API_KEY env var"
     
     series_id= "PET.EMM_EPMR_PTE_SNY_DPG.W"
-    url= f"https://api.eia.gov/v2/seriesid/{series_id}?api_key={EIA_API_KEY}&length=1"
-    print("[EIA URL]", url)
+    url= f"https://api.eia.gov/v2/seriesid/{series_id}"
     
-    rsp = requests.get(url, timeout= 15)
+    # The key goes in the request, so never print the URL or the error (both contain it)
+    try:
+        rsp = requests.get(url, params={"api_key": EIA_API_KEY, "length": 1}, timeout= 15)
+    except requests.RequestException:
+        return "EIA error: request failed"
 
     if rsp.status_code !=200:
         return f"EIA error: HTTP {rsp.status_code}"
