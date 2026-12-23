@@ -1,7 +1,7 @@
 // Lets GassyBot install as an app and open instantly, even while the free server wakes up.
 // The app itself loads from the cache first and updates in the background for next time.
 // Prices (/api/) always come from the network and are never cached here.
-const CACHE = 'gassybot-v3';
+const CACHE = 'gassybot-v4';
 const SHELL = ['/', '/static/ranking.js', '/manifest.webmanifest', '/static/icons/icon-192.png', '/static/icons/icon-512.png', '/static/icons/apple-touch-icon.png'];
 
 self.addEventListener('install', e => {

@@ -60,6 +60,11 @@ The web app (`/`) installs on a phone like a regular app: open your deployed lin
 It has a Home screen with the cheapest gas near you, a Map tab, and an Account tab
 for saved stations, your usual fuel, and a home zip code.
 
+The map is drawn from [OpenFreeMap](https://openfreemap.org) vector tiles (free, no key or account;
+the on-map credit is required), recolored in `templates/index.html`. Phones without WebGL, or when
+OpenFreeMap can't be reached, get OpenStreetMap's standard tiles instead. "Search this area" is an
+ordinary price search, so it counts against the same daily limits.
+
 Prices come live from Google Maps (`GOOGLE_PLACES_API_KEY`). Results are cached for 10 minutes.
 
 - **Cheapest / Best value.** Best value counts a full tank plus the drive there and back, using the

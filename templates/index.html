@@ -185,24 +185,125 @@
         .x { background: var(--fill); border: 0; color: var(--label-2); width: var(--tap); height: var(--tap); flex-shrink: 0; border-radius: 50%; font-size: 18px; cursor: pointer; display: grid; place-items: center; }
 
         /* ---------- Map + bottom sheet ---------- */
-        #view-map { overflow: hidden; display: flex; flex-direction: column; padding: 0; }
-        #map { height: 22%; width: 100%; z-index: 1; flex-shrink: 0; background: #1a1a1a; }
-        .map-fade { position: absolute; top: 0; left: 0; right: 0; height: calc(var(--top) + 30px); z-index: 2; pointer-events: none; background: linear-gradient(rgba(0,0,0,.55), transparent); }
-        .dark-tiles { filter: invert(1) hue-rotate(180deg) brightness(0.85) contrast(0.9) saturate(0.6); }
-        .sheet { flex: 1; overflow-y: auto; margin-top: -14px; z-index: 3; position: relative; background: var(--bg);
-            border-radius: 14px 14px 0 0; padding: 6px 16px calc(104px + var(--bottom)); box-shadow: 0 -8px 24px rgba(0,0,0,.5); }
-        .grabber { width: 36px; height: 5px; border-radius: 3px; background: var(--label-3); margin: 0 auto 12px; }
-        .sheet h1 { margin: 0; font-size: 26px; font-weight: 700; letter-spacing: 0.36px; }
-        .status { margin: 2px 0 10px; font-size: 16px; color: var(--label-2); letter-spacing: -0.24px; }
-        .sheet .controls { margin: 10px 0 14px; }
-        .sheet .alert { margin-bottom: 10px; }
+        /* The map fills the tab; search floats on top of it and the stations sit in a sheet you can drag */
+        #view-map { overflow: hidden; padding: 0; bottom: calc(60px + var(--bottom)); --sheet-h: 240px; }
+        #map { position: absolute; inset: 0; z-index: 1; background: #1a2230; font-family: inherit; }
+        .dark-tiles { filter: invert(1) hue-rotate(180deg) brightness(0.95) contrast(0.9) saturate(0.5); }
+        .map-top { position: absolute; top: calc(var(--top) + 8px); left: 10px; right: 10px; z-index: 6; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+        .map-top > * { pointer-events: auto; }
+        .map-top .searchbar label, .map-top .icon-btn { height: 48px; background: #1c1c1e; border-radius: 14px; box-shadow: 0 4px 14px rgba(0,0,0,.45); }
+        .map-top .icon-btn { width: 48px; }
+        .map-top .alert { background: #3a1715; box-shadow: 0 4px 14px rgba(0,0,0,.45); font-size: 15px; }
+        #view-map.sheet-full #area-btn { display: none; }
+        #area-btn { align-self: center; box-shadow: 0 4px 14px rgba(0,0,0,.5); gap: 8px; }
+
+        .sheet { position: absolute; left: 0; right: 0; bottom: 0; height: var(--sheet-h); z-index: 5; display: flex; flex-direction: column;
+            overflow: hidden; background: #101012; border-radius: 18px 18px 0 0; box-shadow: 0 -6px 24px rgba(0,0,0,.45); transition: height .28s cubic-bezier(.2,.8,.2,1); }
+        .sheet-head { position: relative; flex-shrink: 0; height: 48px; padding: 17px 16px 0; display: flex; align-items: baseline; gap: 8px; touch-action: none; }
+        .sheet-head h1 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 62%; }
+        .status { flex: 1; min-width: 0; margin: 0; font-size: 13px; color: var(--label-2); letter-spacing: -0.1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: right; }
+        #sheet-handle { position: absolute; inset: 0; width: 100%; border: 0; padding: 0; background: none; cursor: grab; z-index: 1; }
+        #sheet-handle::before { content: ""; position: absolute; top: 6px; left: 50%; margin-left: -20px; width: 40px; height: 5px; border-radius: 3px; background: var(--label-3); }
+        #sheet-handle:focus-visible { outline-offset: -3px; border-radius: 14px; }
+        .sheet-controls { flex-shrink: 0; display: flex; gap: 8px; padding: 0 10px 8px; }
+        .sheet-controls .segmented { flex: 1; min-width: 0; }
+        .fuel-pick { position: relative; flex-shrink: 0; display: flex; align-items: center; }
+        .fuel-pick select { -webkit-appearance: none; appearance: none; height: 54px; border: 0; border-radius: 12px; background: var(--fill); color: var(--label);
+            font: inherit; font-size: 15px; font-weight: 700; letter-spacing: -0.2px; padding: 0 28px 0 12px; cursor: pointer; }
+        .fuel-pick option { background: var(--cell-2); }
+        .fuel-pick svg { position: absolute; right: 10px; transform: rotate(90deg); font-size: 12px; color: var(--label-2); pointer-events: none; }
+        .sheet-body { flex: 1; min-height: 0; overflow: hidden; padding: 0 10px; position: relative; overscroll-behavior: contain; }
+        .sheet.full .sheet-body { overflow-y: auto; -webkit-overflow-scrolling: touch; }
+        .sheet.dragging { transition: none; }
+        .sheet-body .alert { margin-bottom: 8px; }
+        .sheet-body .hint { margin: 0 4px 8px; }
+        .sheet:not(.full) .sheet-body .hint:not(.blocked) { display: none; }
+        .sheet-body.has-selection::after { content: ""; display: block; height: 70vh; }
+
+        /* Station cards are tighter here than on Home, so one fits under the map */
+        .sheet .list { background: none; overflow: visible; }
+        .sheet .station, .sheet .station.best { border: 0; border-radius: 14px; background: var(--cell); margin-bottom: 8px; box-shadow: none; }
+        .sheet .station.best { background: #17281c; box-shadow: inset 0 0 0 2px var(--green); }
+        .sheet .station.selected { box-shadow: inset 0 0 0 2px var(--tint); }
+        .sheet .station-main { padding: 9px 12px 7px; gap: 2px; border-radius: 14px 14px 0 0; }
+        .sheet .station-main .top { align-items: center; }
+        .sheet .station-main .name { font-size: 18px; }
+        .sheet .station-main .price { font-size: 27px; }
+        .sheet .station-main .price.na { font-size: 15px; }
+        .sheet .station-main .facts { font-size: 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
+        .sheet .station-main .addr, .sheet .station-main .cost { font-size: 13px; }
+        .sheet .station-main .addr { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+        .sheet .station-actions { padding: 0 10px 9px; }
+        .sheet .station-actions .btn { height: var(--tap); }
+        .sheet .badge { font-size: 11px; padding: 1px 6px; }
+        @media (max-height: 700px) {
+            .sheet-head { height: 42px; padding-top: 15px; }
+            .sheet-controls { padding-bottom: 6px; }
+            .sheet .station-main .addr { display: none; }
+            .sheet .station-main { padding-top: 5px; padding-bottom: 4px; gap: 0; }
+            .sheet .station-main .name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 17px; line-height: 1.15; }
+            .sheet .station-actions { padding-bottom: 5px; }
+        }
+        @media (max-width: 350px) {
+            .fuel-pick select { padding: 0 24px 0 9px; }
+            .fuel-pick svg { right: 8px; }
+            .sheet-controls .segmented button { font-size: 14px; }
+            .sheet-head { padding-left: 12px; padding-right: 12px; }
+            .sheet-head h1 { font-size: 16px; }
+            .status { font-size: 12px; }
+        }
+
+        /* ---------- Price pins ---------- */
+        .pin { outline: none; }
+        .pin .tag, .pin .dot { position: absolute; box-sizing: border-box; cursor: pointer; }
+        .pin .tag { left: 0; bottom: 10px; transform: translateX(-50%); height: 30px; padding: 0 8px; display: flex; align-items: center; gap: 3px; white-space: nowrap;
+            background: #fff; color: #000; border: 2px solid #0a0e16; border-radius: 10px; font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -0.3px;
+            box-shadow: 0 3px 8px rgba(0,0,0,.5); }
+        .pin .tag::before { content: ""; position: absolute; left: -6px; right: -6px; top: -11px; bottom: -11px; }   /* 48px to tap */
+        .pin .tag::after { content: ""; position: absolute; left: 50%; bottom: -7px; margin-left: -5px; border: 5px solid transparent; border-bottom: 0; border-top-color: #fff; }
+        .pin.down .tag { bottom: auto; top: 10px; }
+        .pin.down .tag::after { bottom: auto; top: -7px; border-top: 0; border-bottom: 5px solid #fff; }
+        .pin.left .tag, .pin.right .tag { bottom: auto; top: 0; }
+        .pin.left .tag { left: auto; right: 10px; transform: translateY(-50%); }
+        .pin.right .tag { left: 10px; transform: translateY(-50%); }
+        .pin.left .tag::after, .pin.right .tag::after { top: 50%; bottom: auto; margin: -5px 0 0; border: 5px solid transparent; }
+        .pin.left .tag::after { left: 100%; border-left-color: #fff; border-right: 0; }
+        .pin.right .tag::after { left: auto; right: 100%; border-right-color: #fff; border-left: 0; }
+        .pin.outdated.left .tag::after { border-left-color: var(--orange); }
+        .pin.outdated.right .tag::after { border-right-color: var(--orange); }
+        .pin.best.left .tag::after { border-left-color: var(--green); }
+        .pin.best.right .tag::after { border-right-color: var(--green); }
+        .pin .dot { left: -7px; top: -7px; width: 14px; height: 14px; border-radius: 50%; background: var(--tint); border: 2px solid #0a0e16; }
+        .pin .dot::before { content: ""; position: absolute; inset: -19px; border-radius: 50%; }
+        .pin:not(.dot-only) .dot { left: -5px; top: -5px; width: 10px; height: 10px; }
+        .pin:not(.dot-only) .dot::before { display: none; }
+        .pin.dot-only .tag { display: none; }
+        .pin.outdated .tag { background: #26262a; color: #ffb340; border: 2px dashed var(--orange); }
+        .pin.outdated .tag::after { border-top-color: var(--orange); }
+        .pin.outdated.down .tag::after { border-bottom-color: var(--orange); }
+        .pin.outdated .dot { background: var(--orange); }
+        .pin.noprice .dot { background: #8e8e93; }
+        .pin.best .tag { background: var(--green); height: 36px; font-size: 17px; padding: 0 10px; }
+        .pin.best .tag::after { border-top-color: var(--green); }
+        .pin.best.down .tag::after { border-bottom-color: var(--green); }
+        .pin.best .dot { background: var(--green); }
+        .pin.selected .tag { background: var(--tint); color: #000; border: 3px solid #fff; height: 40px; font-size: 18px; }
+        .pin.selected .tag::after { border-top-color: #fff; bottom: -8px; }
+        .pin.selected.down .tag::after { border-bottom-color: #fff; bottom: auto; top: -8px; }
+        .pin.selected.best .tag { background: var(--green); }
+        .pin.selected .dot { background: #fff; }
+        .pin:focus-visible .tag, .pin:focus-visible .dot { outline: 3px solid var(--tint); outline-offset: 2px; }
+        .you { border-radius: 50%; background: #0a84ff; border: 3px solid #fff; box-shadow: 0 0 0 7px rgba(10,132,255,.25), 0 2px 6px rgba(0,0,0,.5); }
+        .you.center { background: transparent; border-color: #fff; box-shadow: 0 0 0 2px #0a0e16, inset 0 0 0 2px #0a0e16; }
+
         .star.on { color: var(--yellow); }
-        .credit { font-size: 13px; line-height: 1.4; color: var(--label-2); text-align: center; margin-top: 18px; }
-        .leaflet-popup-content-wrapper, .leaflet-popup-tip { background: var(--cell-2); color: var(--label); box-shadow: 0 4px 16px rgba(0,0,0,.5); }
-        .leaflet-popup-content { font-family: inherit; font-size: 16px; line-height: 1.4; margin: 12px 48px 12px 14px; }
-        .leaflet-container a.leaflet-popup-close-button { color: var(--label-2); width: 44px; height: 44px; font-size: 26px; line-height: 44px; }
-        .leaflet-control-attribution { background: rgba(0,0,0,.5) !important; color: var(--label-2) !important; font-size: 10px; }
+        .credit { font-size: 13px; line-height: 1.4; color: var(--label-2); text-align: center; margin: 14px 0 18px; }
+        /* The map credit rides just above the sheet, where it can always be read */
+        #view-map .leaflet-bottom { bottom: var(--sheet-h); transition: bottom .28s cubic-bezier(.2,.8,.2,1); }
+        #view-map.dragging .leaflet-bottom { transition: none; }
+        .leaflet-control-attribution { background: rgba(10,14,22,.72) !important; color: var(--label-2) !important; font-size: 10px; letter-spacing: 0; border-radius: 6px 0 0 0; }
         .leaflet-control-attribution a { color: var(--label-2) !important; }
+        @media (prefers-reduced-motion: reduce) { .sheet, #view-map .leaflet-bottom { transition: none; } }
 
         /* ---------- Translucent tab bar ---------- */
         .tabbar { position: absolute; left: 0; right: 0; bottom: 0; z-index: 10; display: flex; padding: 0 0 var(--bottom);
@@ -352,22 +453,29 @@
             <section class="view" id="view-map" hidden>
                 <div id="map" role="region" aria-label="Map of stations. The same stations are listed below."></div>
                 <div class="map-fade"></div>
-                <div class="sheet">
-                    <div class="grabber" aria-hidden="true"></div>
-                    <h1 id="map-title">Gas Near Me</h1>
-                    <div class="status" id="status" role="status">Finding your location…</div>
-                    <div class="alert" id="map-error" role="alert" hidden></div>
+                <div class="map-top">
                     <form class="searchbar" id="search-form" role="search">
                         <label><svg class="i" aria-hidden="true"><use href="#i-search"/></svg><input id="search-input" type="search" inputmode="search" enterkeyhint="search" placeholder="Zip code or town" aria-label="Search by zip code or town" autocomplete="off" maxlength="80"></label>
                         <button class="icon-btn" type="button" id="locate-btn" aria-label="Use my location"><svg class="i" aria-hidden="true"><use href="#i-location"/></svg></button>
                     </form>
-                    <div class="controls">
-                        <div class="segmented" id="map-sorts" role="group" aria-label="Sort stations by"></div>
-                        <div class="segmented" id="map-fuels" role="group" aria-label="Fuel type"></div>
-                        <p class="hint" id="map-hint" hidden></p>
+                    <div class="alert" id="map-error" role="alert" hidden></div>
+                    <button class="btn sm white" type="button" id="area-btn" hidden><svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg> Search this area</button>
+                </div>
+                <div class="sheet" id="sheet">
+                    <div class="sheet-head">
+                        <button type="button" id="sheet-handle" aria-label="Show more of the station list" aria-expanded="false"></button>
+                        <h1 id="map-title">Gas Near Me</h1>
+                        <div class="status" id="status" role="status">Finding your location…</div>
                     </div>
-                    <div class="list"><ul class="stations" id="list" aria-label="Stations, best first"></ul></div>
-                    <div class="credit">Prices from Google Maps. Miles are straight-line.</div>
+                    <div class="sheet-controls">
+                        <label class="fuel-pick"><select id="map-fuel" aria-label="Fuel type"></select><svg class="i" aria-hidden="true"><use href="#i-chev"/></svg></label>
+                        <div class="segmented" id="map-sorts" role="group" aria-label="Sort stations by"></div>
+                    </div>
+                    <div class="sheet-body" id="sheet-body">
+                        <p class="hint" id="map-hint" hidden></p>
+                        <div class="list"><ul class="stations" id="list" aria-label="Stations, best first"></ul></div>
+                        <div class="credit">Prices from Google Maps. Miles are straight-line.</div>
+                    </div>
                 </div>
             </section>
 
@@ -431,7 +539,7 @@
                         <button class="row tap text-btn" type="button" id="account-signin" style="width:100%;justify-content:center">Sign In to Sync Across Devices</button>
                         <button class="row tap text-btn" type="button" id="signout-btn" style="width:100%;justify-content:center;color:var(--red)">Sign Out</button>
                     </div>
-                    <div class="credit">GassyBot · Prices from Google Maps · Map © OpenStreetMap</div>
+                    <div class="credit">GassyBot · Prices from Google Maps · Map © OpenStreetMap contributors, OpenFreeMap</div>
                 </div>
             </section>
         </main>
@@ -486,6 +594,7 @@
             loading: false,
             slow: false,     // the free server is waking up
             error: '',
+            selected: null,  // the station picked on the map
             retry: null,     // what the Retry button does, when trying again can help
             tab: 'home',
         };
@@ -539,7 +648,7 @@
         function distText(dist) {
             const r = state.results;
             if (dist === null || dist === undefined) return 'Distance unknown';
-            return `${dist.toFixed(1)} mi ${r && !r.nearMe ? 'from ' + (r.query || 'there') : 'away'}`;
+            return `${dist.toFixed(1)} mi ${r && !r.nearMe ? 'from ' + (r.area ? 'center' : r.query || 'there') : 'away'}`;
         }
         const costText = row => usingValue() && row.cost !== null ? `About ${money(row.cost)} to fill up, drive included` : '';
         const isFav = id => state.prefs.favorites.some(f => f.id === id);
@@ -559,30 +668,34 @@
         }
         function renderControls(view) {
             choices(`${view}-sorts`, 'sort', Object.entries(SORTS), byValue() ? 'value' : 'price');
-            choices(`${view}-fuels`, 'fuel', FUELS.map(f => [f, f]), state.prefs.fuel);
+            if (view === 'map') {
+                if (!$('map-fuel').options.length) $('map-fuel').innerHTML = FUELS.map(f => `<option>${f}</option>`).join('');
+                $('map-fuel').value = state.prefs.fuel;
+            } else choices(`${view}-fuels`, 'fuel', FUELS.map(f => [f, f]), state.prefs.fuel);
             $(`${view}-hint`).hidden = !byValue();
             $(`${view}-hint`).innerHTML = ranked().valueBlocked
                 ? 'Can\u2019t work out best value: miles are missing for some stations. Sorted by price instead.'
                 : `Counts the drive there and back: ${Ranking.mpgOf(state.prefs.mpg)} MPG, ${Ranking.tankOf(state.prefs.tank)} gallon tank.`
                     + `<button class="text-btn" type="button" data-goto="account" data-key="${view}-car">Change</button>`;
+            $(`${view}-hint`).classList.toggle('blocked', !!ranked().valueBlocked);
         }
         function setFuel(f) {
             state.prefs.fuel = f;
             savePrefs();
-            renderAll();
             showBest();
+            renderAll();
             announceBest();
         }
         function setSort(sort) {
             state.prefs.sort = sort;
             savePrefs();
-            renderAll();
             showBest();
+            renderAll();
             fitMap();
             announceBest();
         }
         // The best station is first, so go back to the top of the list
-        function showBest() { document.querySelector('.sheet').scrollTop = 0; }
+        function showBest() { state.selected = null; $('sheet-body').scrollTop = 0; }
         // Screen readers hear the answer when it changes
         function announceBest() {
             const rows = ranked(), top = rows[0];
@@ -629,7 +742,7 @@
             }
         }
 
-        async function load(url, label, origin, query) {
+        async function load(url, label, origin, query, area = false) {
             const mine = ++latest;
             state.loading = true;
             state.error = '';
@@ -642,7 +755,7 @@
                 const stations = data.stations;
                 const from = origin || data.origin;      // a search says which point it searched around
                 stations.forEach(s => { const d = Ranking.miles(from, s); if (d !== null) s.dist = d; });
-                state.results = { stations, origin: from, label, query, nearMe: !!origin, at: Date.now() };
+                state.results = { stations, origin: from, label, query, area, nearMe: !!origin && !area, at: Date.now() };
                 showBest();
                 store.set('gassy-last', state.results);
                 refreshFavorites(stations);
@@ -650,14 +763,15 @@
                 if (mine !== latest) return;
                 console.error(err);
                 state.error = err.message + (state.results ? ` Still showing prices ${state.results.label}.` : '');
-                state.retry = err.retry === false ? null : () => load(url, label, origin, query);
+                state.retry = err.retry === false ? null : () => load(url, label, origin, query, area);
             } finally {
                 clearTimeout(slowTimer);
                 if (mine === latest) state.slow = false;
             }
             state.loading = false;
             renderAll();
-            fitMap();
+            // After "Search this area" the map stays where you put it
+            if (!area || state.error) fitMap();
             if (!state.error) announceBest();
         }
 
@@ -687,9 +801,16 @@
             return load(`/api/search?q=${encodeURIComponent(q)}`, `near ${q}`, null, q);
         }
 
-        function refresh() {
+        // Stations around a spot picked on the map. Only ever runs when someone taps for it.
+        function searchArea(origin) {
+            return load(`/api/nearby?lat=${origin.lat.toFixed(5)}&lng=${origin.lng.toFixed(5)}`, 'in this area', origin, undefined, true);
+        }
+
+        // `auto` is a refresh nobody asked for, so it never repeats a map area search
+        function refresh(auto) {
             const r = state.results;
-            if (r && !r.nearMe) search(r.query || r.label.replace(/^near /, ''));
+            if (r && r.area) auto ? locate() : searchArea(r.origin);
+            else if (r && !r.nearMe) search(r.query || r.label.replace(/^near /, ''));
             else locate();
         }
 
@@ -794,12 +915,13 @@
                 best ? `<span class="badge">${usingValue() ? 'BEST VALUE' : 'CHEAPEST'}</span>` : '',
                 row.outdated ? '<span class="badge warn">May be outdated</span>' : '',
             ].join('');
-            return `<li class="station ${best ? 'best' : ''}">
-                <button class="station-main" type="button" data-show="${id}" data-key="${list}:${id}">
+            return `<li class="station ${best ? 'best' : ''} ${actions && state.selected === s.id ? 'selected' : ''}" data-station="${id}">
+                <button class="station-main" type="button" data-show="${id}" data-key="${list}:${id}"${actions && state.selected === s.id ? ' aria-current="true"' : ''}>
                     <span class="top"><span class="name">${esc(s.name)}</span>
                         ${p ? `<span class="price">${money(p.price)}<span class="sr-only"> per gallon</span></span>` : '<span class="price na">No price</span>'}</span>
-                    <span class="facts">${esc(distText(row.dist))} · ${p ? Ranking.ageText(row.age) : 'no price listed'}</span>
-                    ${tags.trim() ? `<span class="tags">${tags}</span>` : ''}
+                    <span class="facts">${actions ? `<span>${esc(distText(row.dist))} · ${p ? Ranking.ageText(row.age) : 'no price listed'}</span>${tags}`
+                        : `${esc(distText(row.dist))} · ${p ? Ranking.ageText(row.age) : 'no price listed'}`}</span>
+                    ${!actions && tags.trim() ? `<span class="tags">${tags}</span>` : ''}
                     ${costText(row) ? `<span class="cost">${costText(row)}</span>` : ''}
                     <span class="addr">${esc(s.address)}</span>
                     <span class="sr-only">. Show on map</span>
@@ -819,68 +941,377 @@
         }
 
         // ---------- Map ----------
-        let markers = [];
+        let pins = [];          // { id, marker, rank, row, best }
         let youMarker = null;
         // Default Center: New York (40.7128, -74.0060) until we know where you are
-        const map = L.map('map', { zoomControl: false }).setView([40.7128, -74.0060], 13);
-        // OpenStreetMap tiles (CARTO's dark tiles now need an API key), darkened with CSS
-        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-            className: 'dark-tiles',
-            maxZoom: 19
-        }).addTo(map);
+        const map = L.map('map', { zoomControl: false, minZoom: 3, maxZoom: 19 }).setView([40.7128, -74.0060], 13);
+        map.attributionControl.setPrefix(false);
+
+        // The base map: OpenFreeMap's free vector tiles (no key, no account), recolored to suit the app.
+        // Phones that can't draw them get the plain OpenStreetMap tiles, darkened with CSS.
+        const STYLE_URL = 'https://tiles.openfreemap.org/styles/dark';
+        const CREDIT_OSM = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
+        const BASE_FILES = [
+            ['https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.css', 'sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK'],
+            ['https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.js', 'sha384-X6kbdejl82fAIaiA17OIV7LfhWyT6rQvwuUjE6h1+vcrMM+DMjVkzy6lgHDrNksF'],
+            ['https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.1.4/leaflet-maplibre-gl.js', 'sha384-tXYNKOHx4T02jMP7YYCtBxPIv1B5gaA5mcVPBzqMp6d7VzWzxJgI2aWF/nJLrQdS'],
+        ];
+        function addFile([url, integrity]) {
+            return new Promise((resolve, reject) => {
+                const css = url.endsWith('.css');
+                const el = document.createElement(css ? 'link' : 'script');
+                el.integrity = integrity;
+                el.crossOrigin = 'anonymous';
+                el.onload = resolve;
+                el.onerror = () => { el.remove(); reject(new Error(`Couldn't load ${url}`)); };
+                if (css) { el.rel = 'stylesheet'; el.href = url; } else el.src = url;
+                document.head.appendChild(el);
+            });
+        }
+        // Navy land, darker water, roads and names light enough to read outdoors
+        function recolor(style) {
+            const paint = (l, values) => Object.assign(l.paint = l.paint || {}, values);
+            delete style.sources.ne2_shaded;
+            style.layers = style.layers.filter(l => l.source !== 'ne2_shaded');
+            for (const l of style.layers) {
+                const id = l.id;
+                // Patterns and icons need images that aren't loaded
+                if (l.paint) delete l.paint['fill-pattern'];
+                if (l.layout) delete l.layout['icon-image'];
+                if (l.type === 'background') paint(l, { 'background-color': '#1b2331' });
+                else if (l.type === 'symbol') {
+                    if (id.startsWith('place_')) paint(l, { 'text-color': '#d5deee', 'text-halo-color': '#111826', 'text-halo-width': 1.4 });
+                    else if (id === 'water_name') paint(l, { 'text-color': '#7fa3d6', 'text-halo-color': '#0d1830' });
+                    else if (id.startsWith('highway_name')) paint(l, { 'text-color': '#b3c0d6', 'text-halo-color': '#111826', 'text-halo-width': 1.4 });
+                } else if (l.type === 'fill') {
+                    if (id === 'water') paint(l, { 'fill-color': '#0c1a33' });
+                    else if (/park|wood/.test(id)) paint(l, { 'fill-color': '#1d3530' });
+                    else if (id === 'building') paint(l, { 'fill-color': '#242f42', 'fill-outline-color': '#2c3950' });
+                    else if (/residential|ice|glacier|pier/.test(id)) paint(l, { 'fill-color': '#1b2331' });
+                } else if (l.type === 'line') {
+                    if (id === 'waterway') paint(l, { 'line-color': '#0c1a33' });
+                    else if (/casing/.test(id)) paint(l, { 'line-color': '#121926' });
+                    else if (/motorway_(inner|subtle)/.test(id)) paint(l, { 'line-color': '#6d7fa3' });
+                    else if (/major/.test(id)) paint(l, { 'line-color': '#52617f' });
+                    else if (id === 'highway_minor') paint(l, { 'line-color': '#3a475f' });
+                    else if (id === 'highway_path' || id === 'road_pier') paint(l, { 'line-color': '#2b364a' });
+                    else if (/dashline/.test(id)) paint(l, { 'line-color': '#1b2331' });
+                    else if (/railway/.test(id)) paint(l, { 'line-color': '#323d52' });
+                    else if (/boundary/.test(id)) paint(l, { 'line-color': '#47546e' });
+                }
+            }
+            return style;
+        }
+        let baseStarted = false, rasterLayer = null;
+        function rasterBase() {
+            if (rasterLayer) return;
+            rasterLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                { attribution: CREDIT_OSM, className: 'dark-tiles', maxZoom: 19 }).addTo(map);
+        }
+        // Only started once the map is on screen, so Home stays quick
+        async function startBase() {
+            if (baseStarted) return;
+            baseStarted = true;
+            try {
+                if (!document.createElement('canvas').getContext('webgl2')) throw new Error('No WebGL');
+                await addFile(BASE_FILES[0]);
+                await addFile(BASE_FILES[1]);
+                await addFile(BASE_FILES[2]);
+                const controller = new AbortController();
+                const timer = setTimeout(() => controller.abort(), 12000);
+                const style = await (await fetch(STYLE_URL, { signal: controller.signal })).json();
+                clearTimeout(timer);
+                L.maplibreGL({ style: recolor(style), interactive: false, attributionControl: false }).addTo(map);
+                map.attributionControl.addAttribution('<a href="https://openfreemap.org">OpenFreeMap</a> '
+                    + '&copy; <a href="https://openmaptiles.org">OpenMapTiles</a> ' + CREDIT_OSM);
+            } catch (e) {
+                console.warn(e);
+                rasterBase();
+            }
+        }
+
+        // ----- The sheet: peek (map first), half, full -----
+        const sheet = { at: 'peek', h: 0 };
+        const viewH = () => $('view-map').clientHeight;
+        function snapHeights() {
+            const view = viewH();
+            const full = view - (parseFloat(getComputedStyle(document.querySelector('.map-top')).top) || 8) - 56;
+            // At rest the map keeps at least half of the screen
+            const most = view - Math.ceil(innerHeight / 2);
+            const body = $('sheet-body');
+            const card = body.querySelector('.station.selected') || body.querySelector('#list > li');
+            const blocked = body.querySelector('.hint.blocked:not([hidden])');
+            const head = document.querySelector('.sheet-head').offsetHeight + document.querySelector('.sheet-controls').offsetHeight;
+            const want = head + (card ? card.offsetHeight + 8 : 120) + (blocked ? blocked.offsetHeight + 8 : 0);
+            const peek = Math.min(want, most);
+            return { peek, half: Math.min(full, Math.max(peek + 90, Math.round(view * 0.64))), full };
+        }
+        function drawSheet(h) {
+            sheet.h = h;
+            $('view-map').style.setProperty('--sheet-h', `${h}px`);
+        }
+        function setSheet(at) {
+            sheet.at = at;
+            $('sheet').classList.toggle('full', at === 'full');
+            $('view-map').classList.toggle('sheet-full', at === 'full');
+            $('sheet-handle').setAttribute('aria-expanded', at !== 'peek');
+            $('sheet-handle').setAttribute('aria-label', at === 'full' ? 'Show more of the map' : 'Show more of the station list');
+            if (viewH()) drawSheet(snapHeights()[at]);
+            if (at !== 'full') scrollToSelected();
+        }
+        function scrollToSelected() {
+            const body = $('sheet-body'), card = body.querySelector('.station.selected');
+            body.classList.toggle('has-selection', !!card);
+            // The first card keeps any warning above it in view
+            body.scrollTop = card && card !== body.querySelector('#list > li') ? card.offsetTop : 0;
+        }
+
+        (function dragSheet() {
+            const el = $('sheet'), body = $('sheet-body');
+            let drag = null;
+            const start = (x, y, target) => { drag = { x, y, h: sheet.h, on: false, last: y, time: performance.now(), v: 0, head: !!target.closest('.sheet-head') }; };
+            const move = (x, y, e) => {
+                if (!drag) return;
+                const dx = x - drag.x, dy = y - drag.y;
+                if (!drag.on) {
+                    if (Math.abs(dy) < 7 && Math.abs(dx) < 7) return;
+                    // When the list is fully open it scrolls; only pulling down from its top moves the sheet
+                    const scrolls = sheet.at === 'full' && !drag.head && !e.target.closest('.sheet-controls') && !(dy > 0 && body.scrollTop <= 0);
+                    if (Math.abs(dx) > Math.abs(dy) || scrolls) { drag = null; return; }
+                    drag.on = true;
+                    el.classList.add('dragging');
+                    $('view-map').classList.add('dragging');
+                }
+                if (e.cancelable) e.preventDefault();
+                const now = performance.now();
+                drag.v = (drag.last - y) / Math.max(1, now - drag.time);    // up is positive
+                drag.last = y; drag.time = now;
+                const snaps = snapHeights();
+                drawSheet(Math.max(snaps.peek, Math.min(snaps.full, drag.h - dy)));
+            };
+            let justDragged = 0;
+            const end = () => {
+                if (!drag) return;
+                const { on, v, time } = drag;
+                drag = null;
+                if (!on) return;
+                justDragged = performance.now();
+                el.classList.remove('dragging');
+                $('view-map').classList.remove('dragging');
+                const snaps = snapHeights(), order = ['peek', 'half', 'full'];
+                const fling = performance.now() - time < 120 && Math.abs(v) > 0.45;
+                const next = fling
+                    ? (v > 0 ? order.find(k => snaps[k] > sheet.h + 1) || 'full' : [...order].reverse().find(k => snaps[k] < sheet.h - 1) || 'peek')
+                    : order.reduce((a, b) => Math.abs(snaps[b] - sheet.h) < Math.abs(snaps[a] - sheet.h) ? b : a);
+                setSheet(next);
+            };
+            el.addEventListener('touchstart', e => e.touches.length === 1 && start(e.touches[0].clientX, e.touches[0].clientY, e.target), { passive: true });
+            el.addEventListener('touchmove', e => move(e.touches[0].clientX, e.touches[0].clientY, e), { passive: false });
+            el.addEventListener('touchend', end);
+            el.addEventListener('touchcancel', end);
+            // A mouse drags by the header
+            el.querySelector('.sheet-head').addEventListener('pointerdown', e => {
+                if (e.pointerType !== 'mouse' || e.button !== 0) return;
+                start(e.clientX, e.clientY, e.target);
+                const onMove = ev => move(ev.clientX, ev.clientY, ev);
+                const onUp = () => { removeEventListener('pointermove', onMove); removeEventListener('pointerup', onUp); end(); };
+                addEventListener('pointermove', onMove);
+                addEventListener('pointerup', onUp);
+            });
+            el.addEventListener('wheel', e => { if (sheet.at !== 'full' && e.deltaY > 0) setSheet('full'); }, { passive: true });
+            $('sheet-handle').addEventListener('click', () => {
+                if (performance.now() - justDragged < 400) return;
+                setSheet({ peek: 'half', half: 'full', full: 'peek' }[sheet.at]);
+            });
+            // Keyboard users who tab down the list get it opened for them
+            body.addEventListener('focusin', e => {
+                // (the browser scrolls a focused button into view, so go by which card it is in)
+                const card = body.querySelector('.station.selected') || body.querySelector('#list > li');
+                if (sheet.at !== 'full' && e.target.matches(':focus-visible') && card && !card.contains(e.target)) setSheet('full');
+            });
+        })();
+
+        // ----- Pins -----
+        const onScreen = () => state.tab === 'map' && viewH() > 0;
+        // The part of the map that isn't under the search bar or the sheet
+        function openArea() {
+            const size = map.getSize(), alert = $('map-error');
+            const top = alert.hidden ? 64 : alert.offsetTop + alert.offsetHeight + 8, bottom = snapHeights()[sheet.at === 'full' ? 'peek' : sheet.at];
+            return { top, bottom, center: L.point(size.x / 2, top + Math.max(0, size.y - top - bottom) / 2) };
+        }
+        function pinHtml(row, best) {
+            const p = row.price;
+            return `<span class="dot"></span><span class="tag" aria-hidden="true">${best ? '★ ' : ''}${p ? money(p.price) : 'No price'}</span>`;
+        }
+        function pinLabel(row, best) {
+            const p = row.price;
+            return `${row.station.name}, ${p ? `${money(p.price)} per gallon ${state.prefs.fuel}, ${Ranking.ageText(row.age)}` : 'no price listed'}`
+                + `${row.outdated ? ', may be outdated' : ''}, ${distText(row.dist)}${best ? (usingValue() ? ', best value' : ', cheapest') : ''}`;
+        }
+        function addPin(row, rank, best) {
+            const s = row.station;
+            const cls = `pin dot-only ${best ? 'best' : ''} ${!row.price ? 'noprice' : ''} ${row.outdated ? 'outdated' : ''}`;
+            const marker = L.marker([s.lat, s.lng], { icon: L.divIcon({ className: cls, html: pinHtml(row, best), iconSize: [0, 0] }), riseOnHover: false })
+                .on('click', () => select(s.id, 'pin'))
+                // Leaflet doesn't turn Enter or Space on a marker into a click
+                .on('keydown', e => {
+                    const key = e.originalEvent.key;
+                    if (key !== 'Enter' && key !== ' ') return;
+                    e.originalEvent.preventDefault();
+                    select(s.id, 'pin');
+                })
+                .addTo(map);
+            marker.getElement().setAttribute('aria-label', pinLabel(row, best));
+            marker.getElement().dataset.key = `pin:${s.id}`;
+            pins.push({ id: s.id, marker, rank, row, best });
+        }
+        // Give every station a price tag where there's room, most important first; the rest become dots
+        function layoutPins() {
+            if (!onScreen()) return;
+            const taken = [];
+            const hits = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+            const weight = p => p.id === state.selected ? -2 : p.best ? -1 : p.rank;
+            const order = [...pins].sort((a, b) => weight(a) - weight(b));
+            const at = new Map(order.map(p => [p, map.latLngToContainerPoint(p.marker.getLatLng())]));
+            const keep = order.filter(p => weight(p) < 0).map(p => ({ p, x: at.get(p).x - 8, y: at.get(p).y - 8, w: 16, h: 16 }));
+            for (const pin of order) {
+                const el = pin.marker.getElement(), pt = at.get(pin), sel = pin.id === state.selected;
+                const w = sel ? 96 : pin.best ? 88 : 62, h = sel ? 40 : pin.best ? 36 : 30;
+                // Above the spot if possible, else below or beside it
+                const spots = {
+                    up: { x: pt.x - w / 2, y: pt.y - 10 - h, w, h },
+                    down: { x: pt.x - w / 2, y: pt.y + 10, w, h },
+                    right: { x: pt.x + 10, y: pt.y - h / 2, w, h },
+                    left: { x: pt.x - 10 - w, y: pt.y - h / 2, w, h },
+                };
+                const size = map.getSize();
+                const free = box => box.x >= 2 && box.x + box.w <= size.x - 2 && !taken.some(t => hits(box, t)) && !keep.some(k => k.p !== pin && hits(box, k));
+                // Better still if it doesn't cover another station's dot
+                const me = youMarker && map.latLngToContainerPoint(youMarker.getLatLng());
+                const clear = box => free(box) && !(me && hits(box, { x: me.x - 9, y: me.y - 9, w: 18, h: 18 })) && !order.some(o => o !== pin && hits(box, { x: at.get(o).x - 4, y: at.get(o).y - 4, w: 8, h: 8 }));
+                let place = null;
+                if (pin.row.price || sel) {
+                    const names = Object.keys(spots);
+                    place = names.find(n => clear(spots[n])) || names.find(n => free(spots[n])) || (sel || pin.best ? 'up' : null);
+                }
+                el.classList.toggle('selected', sel);
+                el.classList.toggle('dot-only', place === null);
+                ['down', 'left', 'right'].forEach(n => el.classList.toggle(n, place === n));
+                // A little room round each tag, so neighbours never touch
+                taken.push(place === null ? { x: pt.x - 7, y: pt.y - 7, w: 14, h: 14 }
+                    : { x: spots[place].x - 2, y: spots[place].y - 3, w: w + 4, h: h + 6 });
+                pin.marker.setZIndexOffset(sel ? 20000 : pin.best ? 10000 : place === null ? -1000 : 1000 - pin.rank * 10);
+            }
+        }
+        map.on('zoomend resize', layoutPins);
 
         function renderMap() {
             renderControls('map');
-            const r = state.results, fuel = state.prefs.fuel;
+            const r = state.results;
             $('map-title').textContent = r && !r.nearMe ? `Gas ${r.label}` : 'Gas Near Me';
-            if (state.loading) $('status').innerHTML = `<span class="spin"></span>&nbsp; ${state.slow ? 'Waking up the server, hang tight…' : 'Loading stations…'}`;
-            else if (r) $('status').textContent = `${r.stations.length} stations · ${r.stations.filter(s => Object.keys(s.prices).length).length} with prices · checked ${agoText(r.at)}`;
+            if (state.loading) $('status').innerHTML = `<span class="spin"></span>&nbsp; ${state.slow ? 'Waking up the server…' : 'Loading stations…'}`;
+            else if (r) $('status').textContent = `${r.stations.length} station${r.stations.length === 1 ? '' : 's'} · checked ${agoText(r.at)}`;
             else $('status').textContent = 'No prices yet.';
+            if (state.loading) $('area-btn').hidden = true;
 
-            markers.forEach(m => m.remove());
-            markers = [];
+            pins.forEach(p => p.marker.remove());
+            pins = [];
             if (youMarker) { youMarker.remove(); youMarker = null; }
-            if (!r) { $('list').innerHTML = `<li class="empty-row">${state.loading ? loadingText() : 'Search a zip code or tap the location button.'}</li>`; return; }
-            if (!r.stations.length) { $('list').innerHTML = '<li class="empty-row">No gas stations found here.</li>'; return; }
 
-            const rows = ranked();
+            const rows = r ? ranked() : [];
             // An outdated price can be listed first only when there is nothing newer, and then it gets no badge
-            const best = rows[0].price && !rows[0].outdated ? rows[0].station.id : null;
-            $('list').innerHTML = rows.map(row => stationHtml(row, { list: 'map', best: row.station.id === best, actions: true })).join('');
+            const best = rows.length && rows[0].price && !rows[0].outdated ? rows[0].station.id : null;
+            // A saved station that isn't in these results is shown on top, with the price last seen there
+            let saved = null;
+            if (state.selected && !rows.some(row => row.station.id === state.selected)) {
+                const f = state.prefs.favorites.find(f => f.id === state.selected);
+                if (f) {
+                    const dist = Ranking.miles(r && r.origin, f);
+                    saved = rankStations([Object.assign({}, f, { dist: dist === null ? undefined : dist })], f.seenAt)[0];
+                } else state.selected = null;
+            }
+            const shown = saved ? [saved, ...rows] : rows;
+            if (shown.length) $('list').innerHTML = shown.map(row => stationHtml(row, { list: 'map', best: row.station.id === best, actions: true })).join('');
+            else $('list').innerHTML = `<li class="empty-row">${r ? 'No gas stations found here. Try “Search this area” after moving the map.'
+                : state.loading ? loadingText() : 'Search a zip code or tap the location button.'}</li>`;
 
-            rows.forEach(row => {
-                const s = row.station, p = row.price;
-                if (s.lat == null) return;
-                const color = s.id === best ? '#30d158' : !p ? '#8e8e93' : row.outdated ? '#ff9f0a' : '#00d4ff';
-                const note = p ? `${money(p.price)} ${fuel.toLowerCase()}<br>${Ranking.ageText(row.age)}${row.outdated ? ' · may be outdated' : ''}` : 'no price listed';
-                const m = L.circleMarker([s.lat, s.lng], { radius: s.id === best ? 13 : 11, color: '#000', fillColor: color, fillOpacity: 1, weight: 2 })
-                    .bindPopup(`<b>${esc(s.name)}</b><br>${note}<br>${esc(distText(row.dist))}`)
-                    .addTo(map);
-                m.stationId = s.id;
-                markers.push(m);
-            });
-            if (r.origin) youMarker = L.circleMarker([r.origin.lat, r.origin.lng], { radius: 8, color: '#fff', weight: 3, fillColor: '#0a84ff', fillOpacity: 1 })
-                .bindPopup(r.nearMe ? 'You are here' : `Center of ${esc(r.query || 'your search')}`).addTo(map);
+            shown.forEach((row, i) => { if (row.station.lat != null) addPin(row, i, row.station.id === best); });
+            if (r && r.origin) {
+                youMarker = L.marker([r.origin.lat, r.origin.lng], { interactive: false, keyboard: false, zIndexOffset: -2000,
+                    icon: L.divIcon({ className: `you ${r.nearMe ? '' : 'center'}`, iconSize: [18, 18] }) }).addTo(map);
+                youMarker.getElement().setAttribute('aria-label', r.nearMe ? 'You are here' : 'Center of your search');
+            }
+            if (onScreen()) { setSheet(sheet.at); layoutPins(); }
         }
 
         function fitMap() {
-            if (state.tab !== 'map') return;
-            const bounds = markers.map(m => m.getLatLng());
+            if (!onScreen()) return;
+            if (state.selected) return;
+            const bounds = pins.map(p => p.marker.getLatLng());
             if (youMarker) bounds.push(youMarker.getLatLng());
-            if (bounds.length) map.fitBounds(bounds, { padding: [30, 30], maxZoom: 15 });
+            if (!bounds.length) return;
+            const { top, bottom } = openArea();
+            userMoved = false;
+            $('area-btn').hidden = true;
+            map.fitBounds(bounds, { paddingTopLeft: [44, top + 48], paddingBottomRight: [44, bottom + 30], maxZoom: 15, animate: false });
+            layoutPins();
+        }
+        // Puts a spot in the middle of the open part of the map
+        function centerOn(latlng, zoom) {
+            const offset = map.getSize().divideBy(2).subtract(openArea().center);
+            userMoved = false;
+            map.setView(map.unproject(map.project(latlng, zoom).add(offset), zoom), zoom);
         }
 
-        function focusStation(id) {
-            showTab('map');
-            const m = markers.find(m => m.stationId === id);
-            if (m) { map.setView(m.getLatLng(), 16); m.openPopup(); }
+        function select(id, from) {
+            state.selected = id;
+            keepingFocus(renderMap);
+            if (sheet.at === 'full' || from === 'list') setSheet('peek');
+            const pin = pins.find(p => p.id === id);
+            if (!pin) return;
+            const latlng = pin.marker.getLatLng();
+            if (from === 'list') centerOn(latlng, Math.max(map.getZoom(), 15));
             else {
-                // A saved station that isn't in the current results
-                const f = state.prefs.favorites.find(f => f.id === id);
-                if (f && f.lat != null) map.setView([f.lat, f.lng], 16);
+                // A tapped pin only moves the map if the sheet or search bar would cover it
+                const pt = map.latLngToContainerPoint(latlng), size = map.getSize(), { top, bottom } = openArea();
+                if (pt.y < top + 50 || pt.y > size.y - bottom - 20 || pt.x < 50 || pt.x > size.x - 50) centerOn(latlng, map.getZoom());
             }
+            layoutPins();
+            const row = pin.row;
+            $('announce').textContent = `Selected ${pinLabel(row, pin.best)}.`;
         }
+        function deselect() {
+            if (!state.selected) return;
+            state.selected = null;
+            renderMap();
+            $('sheet-body').scrollTop = 0;
+        }
+        map.on('click', () => { if (sheet.at === 'full') setSheet('peek'); else deselect(); });
+
+        function focusStation(id) {
+            state.selected = id;
+            showTab('map');
+            select(id, 'list');
+        }
+
+        // ----- Search this area: offered after you move the map yourself, runs only when tapped -----
+        let userMoved = false;
+        const byHand = () => { userMoved = true; };
+        ['touchstart', 'mousedown', 'wheel', 'keydown'].forEach(type => map.getContainer().addEventListener(type, byHand, { passive: true }));
+        const areaCenter = () => map.containerPointToLatLng(openArea().center);
+        map.on('moveend', () => {
+            const r = state.results;
+            if (!onScreen() || !userMoved || state.loading || !r || !r.origin) return;
+            const c = areaCenter();
+            $('area-btn').hidden = !(Ranking.miles(r.origin, c) > 1.2);
+        });
+        $('area-btn').addEventListener('click', () => {
+            const c = areaCenter().wrap();
+            userMoved = false;
+            $('area-btn').hidden = true;
+            searchArea({ lat: c.lat, lng: c.lng });
+        });
+        addEventListener('resize', () => { if (onScreen()) { map.invalidateSize(); setSheet(sheet.at); layoutPins(); } });
 
         // ---------- Account ----------
         let installPrompt = null;
@@ -913,17 +1344,22 @@
         }
 
         // ---------- Screens and tabs ----------
-        function renderAll() {
-            // Redrawing replaces buttons, so put keyboard and screen reader focus back
+        // Redrawing replaces buttons and pins, so put keyboard and screen reader focus back
+        function keepingFocus(draw) {
             const key = document.activeElement && document.activeElement.dataset.key;
-            renderHome();
-            renderMap();
-            renderAccount();
-            renderErrors();
+            draw();
             if (key && document.activeElement === document.body) {
                 const el = document.querySelector(`[data-key="${CSS.escape(key)}"]`);
                 if (el) el.focus({ preventScroll: true });
             }
+        }
+        function renderAll() {
+            keepingFocus(() => {
+                renderHome();
+                renderMap();
+                renderAccount();
+                renderErrors();
+            });
         }
 
         function showTab(tab) {
@@ -934,7 +1370,13 @@
                 if (b.dataset.goto === tab) b.setAttribute('aria-current', 'page');
                 else b.removeAttribute('aria-current');
             });
-            if (tab === 'map') { map.invalidateSize(); fitMap(); }
+            if (tab === 'map') {
+                startBase();
+                map.invalidateSize();
+                setSheet(sheet.at);
+                fitMap();
+                layoutPins();
+            }
         }
 
         function showWelcome() {
@@ -953,7 +1395,7 @@
             renderAll();
             showTab(state.tab);
             // Show the last prices right away, then fetch new ones if they're old
-            if (!state.loading && (!state.results || Date.now() - state.results.at > STALE_MS)) refresh();
+            if (!state.loading && (!state.results || Date.now() - state.results.at > STALE_MS)) refresh(true);
         }
 
         // Large titles collapse into the bar when you scroll, like iOS
@@ -1045,6 +1487,7 @@
         });
         $('locate-btn').addEventListener('click', locate);
         $('fuel-select').addEventListener('change', e => setFuel(e.target.value));
+        $('map-fuel').addEventListener('change', e => setFuel(e.target.value));
         $('home-zip').addEventListener('change', e => { state.prefs.homeZip = e.target.value.trim(); savePrefs(); });
         $('name-field').addEventListener('change', e => { state.prefs.name = e.target.value.trim(); savePrefs(); renderAll(); });
         // A value out of range is refused: the saved one stays and the range is shown
@@ -1068,7 +1511,7 @@
         // Prices change during the day, so refresh when the app comes back after 10+ minutes
         document.addEventListener('visibilitychange', () => {
             const r = state.results;
-            if (document.visibilityState === 'visible' && !$('app').hidden && !state.loading && r && Date.now() - r.at > STALE_MS) refresh();
+            if (document.visibilityState === 'visible' && !$('app').hidden && !state.loading && r && Date.now() - r.at > STALE_MS) refresh(true);
         });
 
         // ---------- Start ----------
