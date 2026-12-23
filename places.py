@@ -28,7 +28,7 @@ _cache = {}
 #where a zip or town is; Google allows keeping coordinates for up to 30 days
 POINT_CACHE_SECONDS = 30 * 24 * 60 * 60
 _points = {}
-#"prices" are the expensive station lookups, "points" the cheap zip/town lookups.
+#"prices" are the station lookups, "points" the zip/town location lookups.
 #Each gets PLACES_DAILY_LIMIT a day, so finding a zip doesn't cost a price lookup
 _usage = {"day": None, "prices": 0, "points": 0}
 #how many searches each person used today
@@ -298,7 +298,8 @@ def find_point(query, search):
     #no point paying to find the place when its prices can't be looked up
     if _usage["day"] == date.today() and _usage["prices"] >= _setting("PLACES_DAILY_LIMIT", 30):
         raise _limit_error()
-    #only asking for the location keeps this on a much cheaper price tier
+    #only asking for the location makes this Text Search Pro: $32 per 1,000 against
+    #$40 for a price lookup, with 5,000 free a month against 1,000 (Dec 2026)
     data = _call_google(TEXT_URL, body, "places.location,places.formattedAddress,places.types",
                         "points", search)
     place = _pick_place(data.get("places", []), zip_code)
