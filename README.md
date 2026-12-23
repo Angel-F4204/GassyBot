@@ -60,8 +60,27 @@ The web app (`/`) installs on a phone like a regular app: open your deployed lin
 It has a Home screen with the cheapest gas near you, a Map tab, and an Account tab
 for saved stations, your usual fuel, and a home zip code.
 
-Prices come live from Google Maps (`GOOGLE_PLACES_API_KEY`). Results are cached for 10 minutes
-and capped by `PLACES_DAILY_LIMIT` (default 30 requests a day) to keep the bill down.
+Prices come live from Google Maps (`GOOGLE_PLACES_API_KEY`). Results are cached for 10 minutes.
+
+- **Cheapest / Best value.** Best value counts a full tank plus the drive there and back, using the
+  MPG and tank size from the Account tab (25 MPG and 15 gallons until changed).
+- **Old prices.** A price over 3 days old is marked "May be outdated" and never wins over a newer one.
+- **Zip and town searches** first find the place on the map, then search around it like "near me".
+
+Settings (environment variables):
+
+| Name | Default | What it does |
+| --- | --- | --- |
+| `PLACES_DAILY_LIMIT` | 30 | Price lookups a day for everyone together. Zip/town location lookups get the same number, counted separately. |
+| `PLACES_PER_PERSON_LIMIT` | 10 | Searches a day for one person (by IP address). Saved results don't count. |
+| `CLIENT_IP_HEADER` | automatic | Only for hosts other than Render and Railway: the header their proxy puts the visitor's IP in. |
+
+### Tests
+
+```bash
+python -m unittest discover -s tests -t .
+node --test tests/ranking.test.js
+```
 
 ### Optional: Firebase login (Google + email)
 
@@ -84,9 +103,9 @@ With them, people can sign in and their saved stations follow them to every devi
 
 Live at https://gassybot.onrender.com (Render free tier, deploys from `main`). Status as of Dec 2026: working and up to date.
 
-- [ ] **Zip searches can reach too far.** Searching a zip sometimes returns stations 10+ miles away. Add a
-      location bias around the zip's center in `places.py` (`searchText`) so results stay local.
-- [ ] **Daily lookup limit resets when the free server sleeps.** The counter in `places.py` is in memory. Store it
+- [ ] **Check after deploying:** search a real zip (the tests use a mocked Google), and that the
+      per-person limit counts two different connections (Wi-Fi and cellular) separately.
+- [ ] **Daily lookup limits reset when the free server sleeps.** The counters in `places.py` are in memory. Store it
       somewhere that survives restarts if it ever matters (it hasn't so far).
 - [ ] *(Optional)* Firebase sign-in, only if saved stations should follow you to a second device. Steps are above.
 - [ ] *(Optional)* The Discord bot part isn't hosted. It only runs when `DISCORD_BOT_TOKEN` is set.
