@@ -78,7 +78,8 @@ def api_search():
     query = request.args.get("q", "").strip()
     if not query or len(query) > 80:
         return error_reply("Type a zip code or town to search.", "bad_request", 400)
-    return jsonify({"stations": places.stations_for_place(query)})
+    stations, origin = places.stations_for_place(query)
+    return jsonify({"stations": stations, "origin": origin})
 
 def run():
     # Use PORT env var if available (Clouds usage), else 5000

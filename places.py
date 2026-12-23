@@ -1,4 +1,5 @@
 import os
+import re
 import time
 from datetime import date, datetime, timezone
 import requests
@@ -22,7 +23,14 @@ CACHE_SECONDS = 10 * 60
 #a price older than this is shown as "may be outdated" and can't win "cheapest"
 OUTDATED_DAYS = 3
 _cache = {}
-_usage = {"day": None, "count": 0}
+#where a zip or town is; Google allows keeping coordinates for up to 30 days
+POINT_CACHE_SECONDS = 30 * 24 * 60 * 60
+_points = {}
+#"prices" are the expensive station lookups, "points" the cheap zip/town lookups.
+#Each gets PLACES_DAILY_LIMIT a day, so finding a zip doesn't cost a price lookup
+_usage = {"day": None, "prices": 0, "points": 0}
+#a search that finds nothing close by looks this far before giving up
+WIDE_RADIUS_M = 16000
 
 
 class PlacesError(RuntimeError):
@@ -40,21 +48,21 @@ def _daily_limit():
     return int(os.getenv("PLACES_DAILY_LIMIT", "30"))
 
 
-def _use_quota():
+def _use_quota(kind):
     today = date.today()
     if _usage["day"] != today:
-        _usage["day"] = today
-        _usage["count"] = 0
-    if _usage["count"] >= _daily_limit():
+        _usage.update(day=today, prices=0, points=0)
+    if _usage[kind] >= _daily_limit():
         return False
-    _usage["count"] += 1
+    _usage[kind] += 1
     return True
 
 
 def reset():
     """Forget cached results and counters (used by the tests)."""
     _cache.clear()
-    _usage.update(day=None, count=0)
+    _points.clear()
+    _usage.update(day=None, prices=0, points=0)
 
 
 def _price_to_float(price):
@@ -103,23 +111,19 @@ def _parse_station(place):
     }
 
 
-def _request(url, body, cache_key):
-    cached = _cache.get(cache_key)
-    if cached and time.time() - cached[0] < CACHE_SECONDS:
-        return cached[1]
-
+def _call_google(url, body, fields, kind):
     api_key = os.getenv("GOOGLE_PLACES_API_KEY")
     if not api_key:
         print("GOOGLE_PLACES_API_KEY not set.")
         raise PlacesError("Price lookup isn't set up on the server.", "not_set_up", 500, retry=False)
-    if not _use_quota():
+    if not _use_quota(kind):
         raise PlacesError("GassyBot has used all of today's price lookups. Try again tomorrow.",
                           "daily_limit", 429, retry=False)
 
     headers = {
         "Content-Type": "application/json",
         "X-Goog-Api-Key": api_key,
-        "X-Goog-FieldMask": FIELDS,
+        "X-Goog-FieldMask": fields,
     }
     try:
         rsp = requests.post(url, json=body, headers=headers, timeout=15)
@@ -131,7 +135,15 @@ def _request(url, body, cache_key):
         #Google's own wording is for developers, so it goes to the log
         print("Google Places error:", data["error"].get("message"))
         raise PlacesError("Google Maps couldn't send prices just now. Please try again.")
+    return data
 
+
+def _request(url, body, cache_key):
+    cached = _cache.get(cache_key)
+    if cached and time.time() - cached[0] < CACHE_SECONDS:
+        return cached[1]
+
+    data = _call_google(url, body, FIELDS, "prices")
     stations = [_parse_station(p) for p in data.get("places", [])]
     #don't remember an empty answer, so the next try asks Google again
     if stations:
@@ -157,17 +169,53 @@ def stations_near(lat, lng, radius_m=5000):
     return _request(NEARBY_URL, body, key)
 
 
-def stations_for_place(query):
-    """Gas stations around a zip code or town name, e.g. '10001' or 'Hoboken NJ'."""
-    key = ("text", query.strip().lower())
+def _pick_place(places, zip_code):
+    """The result that is really the zip (or the first one, for a town)."""
+    places = [p for p in places if p.get("location")]
+    if not zip_code:
+        return places[0] if places else None
+    for p in places:
+        if "postal_code" in p.get("types", []):
+            return p
+    #otherwise anything whose address is in that zip ("NY 10001"), not a house number
+    in_zip = re.compile(rf"(\b[A-Z]{{2}} {zip_code}\b|^{zip_code}\b,)")
+    return next((p for p in places if in_zip.search(p.get("formattedAddress", ""))), None)
+
+
+def find_point(query):
+    """Turn a zip code or town into {"lat": ..., "lng": ...}."""
+    query = " ".join(query.split())
+    key = query.lower()
+    cached = _points.get(key)
+    if cached and time.time() - cached[0] < POINT_CACHE_SECONDS:
+        return cached[1]
+
+    zip_match = re.fullmatch(r"(\d{5})(-\d{4})?", query)
+    zip_code = zip_match.group(1) if zip_match else None
     body = {
-        "textQuery": f"gas stations near {query}",
-        "includedType": "gas_station",
-        "pageSize": 20,
+        "textQuery": f"zip code {zip_code}" if zip_code else query,
+        "pageSize": 5,
         #the server runs in Oregon, so say which country a bare zip code is in
         "regionCode": "US",
     }
-    return _request(TEXT_URL, body, key)
+    #only asking for the location keeps this on a much cheaper price tier
+    data = _call_google(TEXT_URL, body, "places.location,places.formattedAddress,places.types", "points")
+    place = _pick_place(data.get("places", []), zip_code)
+    if not place:
+        raise PlacesError(f"Couldn't find \"{query}\". Check the zip code or town name.",
+                          "not_found", 404, retry=False)
+    point = {"lat": place["location"]["latitude"], "lng": place["location"]["longitude"]}
+    _points[key] = (time.time(), point)
+    return point
+
+
+def stations_for_place(query):
+    """Gas stations around a zip code or town, plus the point we searched around."""
+    point = find_point(query)
+    stations = stations_near(point["lat"], point["lng"])
+    if not stations:
+        stations = stations_near(point["lat"], point["lng"], radius_m=WIDE_RADIUS_M)
+    return stations, point
 
 
 def cheapest(stations, fuel="Regular", limit=5):

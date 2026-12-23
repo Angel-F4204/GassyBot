@@ -53,5 +53,50 @@ class ClearErrors(ApiCase):
             self.assertEqual(self.client.get(f"/api/nearby?{query}").status_code, 400, query)
 
 
+def zip_result(lat=40.75, lng=-73.99, address="New York, NY 10001, USA", types=("postal_code",)):
+    return {"location": {"latitude": lat, "longitude": lng}, "formattedAddress": address, "types": list(types)}
+
+
+STATION = {"id": "a", "displayName": {"text": "Shell"}, "location": {"latitude": 40.75, "longitude": -73.99}}
+
+
+class ZipSearch(ApiCase):
+    def answers(self, *replies):
+        self.post.side_effect = [google(r) for r in replies]
+
+    def test_searches_around_the_zip_like_near_me(self):
+        self.answers({"places": [zip_result()]}, {"places": [STATION]})
+        rsp = self.client.get("/api/search?q=10001")
+        self.assertEqual(rsp.json["origin"], {"lat": 40.75, "lng": -73.99})
+        where, stations = self.post.call_args_list
+        self.assertNotIn("fuelOptions", where.kwargs["headers"]["X-Goog-FieldMask"])
+        self.assertEqual(stations.args[0], places.NEARBY_URL)
+        circle = stations.kwargs["json"]["locationRestriction"]["circle"]
+        self.assertEqual((circle["center"]["latitude"], circle["radius"]), (40.75, 5000.0))
+
+    def test_a_house_number_is_not_mistaken_for_the_zip(self):
+        street = zip_result(31, -97, "10001 Main St, Austin, TX 78701, USA", ("street_address",))
+        right = zip_result(40.75, -73.99, "Some Place, New York, NY 10001, USA", ("premise",))
+        self.assertIs(places._pick_place([street, right], "10001"), right)
+        self.assertIsNone(places._pick_place([street], "10001"))
+
+    def test_unknown_zip(self):
+        self.answers({})
+        rsp = self.client.get("/api/search?q=99999")
+        self.assertEqual((rsp.status_code, rsp.json["code"]), (404, "not_found"))
+        self.assertEqual(self.post.call_count, 1)
+
+    def test_widens_once_when_nothing_is_close(self):
+        self.answers({"places": [zip_result()]}, {}, {"places": [STATION]})
+        self.assertEqual(len(self.client.get("/api/search?q=10001").json["stations"]), 1)
+        self.assertEqual(self.post.call_args.kwargs["json"]["locationRestriction"]["circle"]["radius"], 16000.0)
+
+    def test_repeat_search_is_free(self):
+        self.answers({"places": [zip_result()]}, {"places": [STATION]})
+        self.client.get("/api/search?q=10001")
+        self.client.get("/api/search?q=10001")
+        self.assertEqual(self.post.call_count, 2)
+
+
 if __name__ == "__main__":
     unittest.main()

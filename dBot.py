@@ -102,7 +102,7 @@ async def on_message(message):
             return
 
         try:
-            stations = places.stations_for_place(parts[1])
+            stations, _ = places.stations_for_place(parts[1])
         except RuntimeError as e:
             await message.channel.send(f"Error: {e}")
             return
