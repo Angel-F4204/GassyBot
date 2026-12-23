@@ -98,3 +98,12 @@ test('headline for recent prices', () => {
     assert.strictEqual(R.headline(ranked(list)), 'Best value');
     assert.strictEqual(R.headline(R.rank(list, { fuel: 'Regular', now: NOW })), 'Cheapest');
 });
+
+test('out-of-range car settings are refused, with the range in the message', () => {
+    for (const bad of ['', 'abc', '4', '151']) assert.strictEqual(R.parseCar('mpg', bad), null);
+    for (const bad of ['0', '61']) assert.strictEqual(R.parseCar('tank', bad), null);
+    assert.strictEqual(R.parseCar('mpg', '150'), 150);
+    assert.strictEqual(R.parseCar('tank', '1'), 1);
+    assert.strictEqual(R.carError('mpg'), 'Miles per gallon must be from 5 to 150.');
+    assert.strictEqual(R.carError('tank'), 'Tank size must be from 1 to 60.');
+});

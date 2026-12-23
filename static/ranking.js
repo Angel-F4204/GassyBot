@@ -35,13 +35,18 @@
         return 2 * R * Math.asin(Math.sqrt(h));
     }
 
-    // A number the user typed, or the default when it makes no sense
-    function carNumber(value, fallback, min, max) {
-        const n = Number(value);
-        return Number.isFinite(n) && n >= min && n <= max ? n : fallback;
+    const CAR = {
+        mpg: { label: 'Miles per gallon', min: 5, max: 150, fallback: DEFAULT_MPG },
+        tank: { label: 'Tank size', min: 1, max: 60, fallback: DEFAULT_TANK },
+    };
+    // A number the user typed, or null when it is outside the allowed range
+    function parseCar(kind, value) {
+        const n = Number(value), { min, max } = CAR[kind];
+        return Number.isFinite(n) && n >= min && n <= max ? n : null;
     }
-    const mpgOf = value => carNumber(value, DEFAULT_MPG, 5, 150);
-    const tankOf = value => carNumber(value, DEFAULT_TANK, 1, 60);
+    const carError = kind => `${CAR[kind].label} must be from ${CAR[kind].min} to ${CAR[kind].max}.`;
+    const mpgOf = value => parseCar('mpg', value) ?? CAR.mpg.fallback;
+    const tankOf = value => parseCar('tank', value) ?? CAR.tank.fallback;
 
     // Dollars to fill the tank here, plus the fuel burned driving there and back
     function tripCost(price, dist, mpg, tank) {
@@ -93,7 +98,7 @@
         return lowest ? 'Lowest listed' : 'Best of the older prices';
     }
 
-    const api = { OUTDATED_DAYS, DEFAULT_MPG, DEFAULT_TANK, ageDays, isOutdated, ageText, miles, mpgOf, tankOf, tripCost, rank, headline };
+    const api = { OUTDATED_DAYS, DEFAULT_MPG, DEFAULT_TANK, ageDays, isOutdated, ageText, miles, mpgOf, tankOf, tripCost, rank, headline, parseCar, carError };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.Ranking = api;
 })(this);
