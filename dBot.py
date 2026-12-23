@@ -116,6 +116,8 @@ async def on_message(message):
         for s in best:
             p = s["prices"]["Regular"]
             age = f" (updated {p['days_ago']}d ago)" if p["days_ago"] else ""
+            if places.is_outdated(p):
+                age += " ⚠️ may be outdated"
             lines.append(f"**${p['price']:.2f}** — {s['name']}, {s['address']}{age}")
         await message.channel.send("\n".join(lines))
         return

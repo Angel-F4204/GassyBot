@@ -19,6 +19,8 @@ FUEL_LABELS = {
 #every request with fuelOptions is billed at the most expensive tier,
 #so we cache results and cap how many calls we make per day
 CACHE_SECONDS = 10 * 60
+#a price older than this is shown as "may be outdated" and can't win "cheapest"
+OUTDATED_DAYS = 3
 _cache = {}
 _usage = {"day": None, "count": 0}
 
@@ -50,6 +52,17 @@ def _days_ago(update_time):
     return (datetime.now(timezone.utc) - updated).days
 
 
+def is_outdated(price):
+    """True when a price is over OUTDATED_DAYS old, or its age is unknown."""
+    try:
+        updated = datetime.fromisoformat(price["updated"].replace("Z", "+00:00"))
+        age = datetime.now(timezone.utc) - updated
+    except (KeyError, ValueError, AttributeError, TypeError):
+        days = price.get("days_ago")
+        return days is None or days > OUTDATED_DAYS
+    return age.total_seconds() > OUTDATED_DAYS * 24 * 60 * 60
+
+
 def _parse_station(place):
     prices = {}
     for fuel in place.get("fuelOptions", {}).get("fuelPrices", []):
@@ -59,6 +72,8 @@ def _parse_station(place):
         prices[label] = {
             "price": round(_price_to_float(fuel["price"]), 2),
             "days_ago": _days_ago(fuel.get("updateTime")),
+            #the app works out the age itself, so it stays right on saved results
+            "updated": fuel.get("updateTime"),
         }
     location = place.get("location", {})
     return {
@@ -131,7 +146,7 @@ def stations_for_place(query):
 
 
 def cheapest(stations, fuel="Regular", limit=5):
-    """Stations that report a price for `fuel`, cheapest first."""
+    """Stations that report a price for `fuel`, cheapest first, old prices last."""
     priced = [s for s in stations if fuel in s["prices"]]
-    priced.sort(key=lambda s: s["prices"][fuel]["price"])
+    priced.sort(key=lambda s: (is_outdated(s["prices"][fuel]), s["prices"][fuel]["price"]))
     return priced[:limit]
