@@ -72,8 +72,14 @@ Settings (environment variables):
 | Name | Default | What it does |
 | --- | --- | --- |
 | `PLACES_DAILY_LIMIT` | 30 | Price lookups a day for everyone together. Zip/town location lookups get the same number, counted separately. |
-| `PLACES_PER_PERSON_LIMIT` | 10 | Searches a day for one person (by IP address). Saved results don't count. |
+| `PLACES_PER_PERSON_LIMIT` | 10 | Successful searches a day for one person (by IP address). Saved results don't count. |
 | `CLIENT_IP_HEADER` | automatic | Only for hosts other than Render and Railway: the header their proxy puts the visitor's IP in. |
+
+Failed Google calls don't count against either limit. To protect the bill, 3 failures in 10 minutes
+pause that person, 8 pause everyone, and a day can't have more failed calls than `PLACES_DAILY_LIMIT`.
+
+A zip or town search also makes one location lookup (Text Search Pro: $32 per 1,000 after 5,000 free a
+month; a price lookup is $40 per 1,000 after 1,000 free, as of Dec 2026).
 
 ### Tests
 
