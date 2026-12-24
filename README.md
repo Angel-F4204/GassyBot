@@ -71,6 +71,9 @@ Prices come live from Google Maps (`GOOGLE_PLACES_API_KEY`). Results are cached 
   MPG and tank size from the Account tab (25 MPG and 15 gallons until changed).
 - **Old prices.** A price over 3 days old is marked "May be outdated" and never wins over a newer one.
 - **Zip and town searches** first find the place on the map, then search around it like "near me".
+- **Which stations show up.** One lookup returns the nearest 20 within 16 km (about 10 miles). All of
+  them are listed, including those with no price. In busy areas the 20 may all be much closer than
+  that; getting more would take extra paid lookups.
 
 Settings (environment variables):
 

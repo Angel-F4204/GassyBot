@@ -43,8 +43,9 @@ _failed = {"prices": 0, "points": 0}
 _in_flight = {"prices": 0, "points": 0}
 _recent_failures = []      # (time, person)
 _lock = threading.Lock()
-#a search that finds nothing close by looks this far before giving up
-WIDE_RADIUS_M = 16000
+#how far a search looks, about 10 miles. Results come nearest first (at most 20),
+#so looking this far costs the same and fills the list where stations are spread out
+SEARCH_RADIUS_M = 16000
 
 
 class PlacesError(RuntimeError):
@@ -240,7 +241,7 @@ def _request(url, body, cache_key, search):
     return stations
 
 
-def stations_near(lat, lng, radius_m=5000, person=None):
+def stations_near(lat, lng, radius_m=SEARCH_RADIUS_M, person=None):
     """Closest gas stations to a coordinate, nearest first.
 
     `person` says whose daily limit this counts against (None: no personal limit).
@@ -315,10 +316,7 @@ def stations_for_place(query, person=None):
     """Gas stations around a zip code or town, plus the point we searched around."""
     with _one_search(person) as search:
         point = find_point(query, search)
-        stations = _nearby(point["lat"], point["lng"], 5000, search)
-        if not stations:
-            stations = _nearby(point["lat"], point["lng"], WIDE_RADIUS_M, search)
-        return stations, point
+        return _nearby(point["lat"], point["lng"], SEARCH_RADIUS_M, search), point
 
 
 def cheapest(stations, fuel="Regular", limit=5):

@@ -72,7 +72,7 @@ class ZipSearch(ApiCase):
         self.assertNotIn("fuelOptions", where.kwargs["headers"]["X-Goog-FieldMask"])
         self.assertEqual(stations.args[0], places.NEARBY_URL)
         circle = stations.kwargs["json"]["locationRestriction"]["circle"]
-        self.assertEqual((circle["center"]["latitude"], circle["radius"]), (40.75, 5000.0))
+        self.assertEqual((circle["center"]["latitude"], circle["radius"]), (40.75, 16000.0))
 
     def test_a_house_number_is_not_mistaken_for_the_zip(self):
         street = zip_result(31, -97, "10001 Main St, Austin, TX 78701, USA", ("street_address",))
@@ -86,10 +86,23 @@ class ZipSearch(ApiCase):
         self.assertEqual((rsp.status_code, rsp.json["code"]), (404, "not_found"))
         self.assertEqual(self.post.call_count, 1)
 
-    def test_widens_once_when_nothing_is_close(self):
-        self.answers({"places": [zip_result()]}, {}, {"places": [STATION]})
-        self.assertEqual(len(self.client.get("/api/search?q=10001").json["stations"]), 1)
-        self.assertEqual(self.post.call_args.kwargs["json"]["locationRestriction"]["circle"]["radius"], 16000.0)
+    def test_no_stations_means_no_second_price_lookup(self):
+        self.answers({"places": [zip_result()]}, {})
+        self.assertEqual(self.client.get("/api/search?q=10001").json["stations"], [])
+        self.assertEqual(self.post.call_count, 2)
+
+    def test_near_me_looks_10_miles_out_in_one_call_nearest_first(self):
+        self.answers({"places": [STATION]})
+        self.client.get("/api/nearby?lat=40.75&lng=-73.99")
+        body = self.post.call_args.kwargs["json"]
+        self.assertEqual(self.post.call_count, 1)
+        self.assertEqual((body["locationRestriction"]["circle"]["radius"], body["rankPreference"], body["maxResultCount"]),
+                         (16000.0, "DISTANCE", 20))
+
+    def test_stations_without_prices_or_location_are_kept(self):
+        self.answers({"places": [STATION, {"id": "b"}]})
+        stations = self.client.get("/api/nearby?lat=40.75&lng=-73.99").json["stations"]
+        self.assertEqual([s["id"] for s in stations], ["a", "b"])
 
     def test_repeat_search_is_free(self):
         self.answers({"places": [zip_result()]}, {"places": [STATION]})
@@ -224,11 +237,11 @@ class ZipAfterPriceLimit(ApiCase):
 
 class NothingNearby(ApiCase):
     def test_a_rural_zip_is_only_paid_for_once(self):
-        self.post.side_effect = [google({"places": [zip_result()]}), google({}), google({})]
+        self.post.side_effect = [google({"places": [zip_result()]}), google({})]
         for _ in range(3):
             rsp = self.client.get("/api/search?q=10001", environ_base={"REMOTE_ADDR": "203.0.113.1"})
             self.assertEqual((rsp.status_code, rsp.json["stations"]), (200, []))
-        self.assertEqual(self.post.call_count, 3)
+        self.assertEqual(self.post.call_count, 2)
         self.assertEqual(places._people["203.0.113.1"], 1)
 
 
