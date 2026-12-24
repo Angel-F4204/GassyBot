@@ -153,6 +153,7 @@
             background: linear-gradient(180deg, #a1a1a6, #6e6e73); color: #fff; font-weight: 600; font-size: 17px; cursor: pointer; }
         .avatar img { width: 100%; height: 100%; object-fit: cover; }
         .avatar svg { width: 60%; height: 60%; }
+        .title-search { width: 48px; height: 48px; border-radius: 50%; margin-left: auto; }
         .avatar.big { width: 60px; height: 60px; font-size: 24px; cursor: default; }
 
         /* ---------- Home hero card ---------- */
@@ -198,7 +199,7 @@
         #area-btn { align-self: center; box-shadow: 0 4px 14px rgba(0,0,0,.5); gap: 8px; }
 
         .sheet { position: absolute; left: 0; right: 0; bottom: 0; height: var(--sheet-h); z-index: 5; display: flex; flex-direction: column;
-            overflow: hidden; background: #101012; border-radius: 18px 18px 0 0; box-shadow: 0 -6px 24px rgba(0,0,0,.45); transition: height .28s cubic-bezier(.2,.8,.2,1); }
+            background: #101012; border-radius: 18px 18px 0 0; box-shadow: 0 -6px 24px rgba(0,0,0,.45); transition: height .28s cubic-bezier(.2,.8,.2,1); }
         .sheet-head { position: relative; flex-shrink: 0; height: 48px; padding: 17px 16px 0; display: flex; align-items: baseline; gap: 8px; touch-action: none; }
         .sheet-head h1 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 62%; }
         .status { flex: 1; min-width: 0; margin: 0; font-size: 13px; color: var(--label-2); letter-spacing: -0.1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: right; }
@@ -212,19 +213,34 @@
             font: inherit; font-size: 15px; font-weight: 700; letter-spacing: -0.2px; padding: 0 28px 0 12px; cursor: pointer; }
         .fuel-pick option { background: var(--cell-2); }
         .fuel-pick svg { position: absolute; right: 10px; transform: rotate(90deg); font-size: 12px; color: var(--label-2); pointer-events: none; }
-        .sheet-body { flex: 1; min-height: 0; overflow: hidden; padding: 0 10px; position: relative; overscroll-behavior: contain; }
-        .sheet.full .sheet-body { overflow-y: auto; -webkit-overflow-scrolling: touch; }
+        .sheet-body { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 0 10px; position: relative; overscroll-behavior: contain; }
         .sheet.dragging { transition: none; }
         .sheet-body .alert { margin-bottom: 8px; }
         .sheet-body .hint { margin: 0 4px 8px; }
         .sheet:not(.full) .sheet-body .hint:not(.blocked) { display: none; }
-        .sheet-body.has-selection::after { content: ""; display: block; height: 70vh; }
 
-        /* Station cards are tighter here than on Home, so one fits under the map */
+        /* One short row per station: name, miles and age on the left, price on the right */
+        .row-item + .row-item { box-shadow: inset 0 1px 0 rgba(142,142,150,.3); }
+        .mini { display: flex; align-items: center; gap: 10px; width: 100%; height: var(--tap); padding: 0 12px; border: 0; background: none;
+            text-align: left; cursor: pointer; line-height: 1.2; }
+        .mini:active { background: var(--cell-2); }
+        .mini .who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+        .mini .name, .mini .meta { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .mini .name { font-size: 16px; font-weight: 600; }
+        .mini .meta { font-size: 12.5px; color: var(--label-2); letter-spacing: 0; }
+        .mini .amt { display: flex; flex-direction: column; align-items: flex-end; flex-shrink: 0; }
+        .mini .price { font-size: 21px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+        .mini .price.na { font-size: 14px; font-weight: 500; color: var(--label-3); }
+        .mini .fill { font-size: 11px; color: var(--label-2); letter-spacing: 0; }
+        .row-item.best { border-radius: 12px; background: rgba(48,209,88,.14); box-shadow: inset 0 0 0 2px var(--green); }
+        .row-item.best .price { color: var(--green); }
+        .row-item .badge { font-size: 10.5px; padding: 0 5px; }
+        .stations > .row-item + .station, .stations > .station + .row-item { border-top: 0; }
+
+        /* The station you picked opens into a card with Save and Directions */
         .sheet .list { background: none; overflow: visible; }
-        .sheet .station, .sheet .station.best { border: 0; border-radius: 14px; background: var(--cell); margin-bottom: 8px; box-shadow: none; }
-        .sheet .station.best { background: #17281c; box-shadow: inset 0 0 0 2px var(--green); }
-        .sheet .station.selected { box-shadow: inset 0 0 0 2px var(--tint); }
+        .sheet .station.selected { border: 0; border-radius: 14px; background: var(--cell); margin: 2px 0 4px; box-shadow: inset 0 0 0 2px var(--tint); }
+        .sheet .station.selected.best { background: #17281c; }
         .sheet .station-main { padding: 9px 12px 7px; gap: 2px; border-radius: 14px 14px 0 0; }
         .sheet .station-main .top { align-items: center; }
         .sheet .station-main .name { font-size: 18px; }
@@ -237,12 +253,57 @@
         .sheet .station-actions .btn { height: var(--tap); }
         .sheet .badge { font-size: 11px; padding: 1px 6px; }
         @media (max-height: 700px) {
-            .sheet-head { height: 42px; padding-top: 15px; }
-            .sheet-controls { padding-bottom: 6px; }
+            /* Short phones: a slimmer sheet header, so three stations still fit under half a map */
+            #view-map .sheet-head { height: 30px; padding: 11px 12px 0; }
+            #view-map .sheet-head h1 { font-size: 13px; line-height: 16px; }
+            #view-map .status { font-size: 11px; }
+            #sheet-handle { top: -18px; height: 48px; }
+            #sheet-handle::before { top: 23px; }
+            .sheet-controls { padding-bottom: 2px; }
+            .sheet-controls .segmented { padding: 0 3px; }
+            .fuel-pick select { height: 48px; }
             .sheet .station-main .addr { display: none; }
             .sheet .station-main { padding-top: 5px; padding-bottom: 4px; gap: 0; }
             .sheet .station-main .name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 17px; line-height: 1.15; }
             .sheet .station-actions { padding-bottom: 5px; }
+        }
+
+        /* ---------- Home: the best station, then every other one ---------- */
+        #view-home .page { gap: 14px; }
+        .home-controls { display: flex; gap: 8px; }
+        .home-controls .segmented { flex: 1; min-width: 0; }
+        #home-hint { margin: -6px 4px 0; }
+        #view-home .hero { padding: 14px 14px 10px; }
+        #view-home .hero .label { font-size: 13px; }
+        #view-home .hero .top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 6px 0 2px; }
+        #view-home .hero .big { font-size: 52px; margin: 0; flex-shrink: 0; }
+        #view-home .hero .big .cents { font-size: 28px; top: 4px; }
+        #view-home .hero .big small { font-size: 14px; }
+        #view-home .hero .where { font-size: 20px; min-width: 0; text-align: right; }
+        #view-home .hero .meta { font-size: 14px; margin-top: 4px; }
+        #view-home .hero .pill { font-size: 13px; padding: 2px 8px; }
+        #view-home .hero .addr { font-size: 13px; }
+        #view-home .hero .actions { margin-top: 10px; }
+        #view-home .hero .actions .btn { height: var(--tap); }
+        #view-home .hero .checked { margin-top: 8px; padding-top: 2px; font-size: 13px; }
+        #view-home .group-title.row-title { margin-bottom: 0; }
+        @media (max-height: 700px) {
+            #view-home .navbar { height: calc(8px + var(--top)); }
+            #view-home .large-title .sub { display: none; }
+            #view-home .large-title h1 { font-size: 24px; }
+            #view-home .page { gap: 8px; }
+            #view-home .hero { padding: 8px 12px 4px; }
+            #view-home .hero .top { margin: 2px 0 0; }
+            #view-home .hero .big { font-size: 40px; }
+            #view-home .hero .big .cents { font-size: 22px; top: 3px; }
+            #view-home .hero .where { font-size: 17px; }
+            #view-home .hero .addr, #view-home .hero .saving { display: none; }
+            #view-home .hero .meta { margin-top: 2px; }
+            #view-home .hero .actions { margin-top: 6px; }
+            #view-home .hero .checked { margin-top: 2px; border-top: 0; padding-top: 0; }
+            #view-home .hero .checked .text-btn { margin: -8px 0; }
+            #view-home .group-title .text-btn { margin: -10px 0; }
+            #view-home .page { gap: 6px; }
         }
         @media (max-width: 350px) {
             .fuel-pick select { padding: 0 24px 0 9px; }
@@ -292,6 +353,15 @@
         .pin.selected.down .tag::after { border-bottom-color: #fff; bottom: auto; top: -8px; }
         .pin.selected.best .tag { background: var(--green); }
         .pin.selected .dot { background: #fff; }
+        /* Crowded map: smaller tags, so more stations keep their price */
+        .pin.small:not(.best):not(.selected) .tag { height: 21px; padding: 0 3px; font-size: 12.5px; border-width: 1.5px; border-radius: 7px; }
+        .pin.small:not(.best):not(.selected) .tag::before { top: -14px; bottom: -14px; }
+        .pin.small:not(.best):not(.selected) .tag::after { transform: scale(.75); }
+        .pin.ne .tag, .pin.se .tag { left: 5px; transform: none; }
+        .pin.nw .tag, .pin.sw .tag { left: auto; right: 5px; transform: none; }
+        .pin.ne .tag, .pin.nw .tag { bottom: 5px; }
+        .pin.se .tag, .pin.sw .tag { bottom: auto; top: 5px; }
+        .pin.ne .tag::after, .pin.nw .tag::after, .pin.se .tag::after, .pin.sw .tag::after { display: none; }
         .pin:focus-visible .tag, .pin:focus-visible .dot { outline: 3px solid var(--tint); outline-offset: 2px; }
         .you { border-radius: 50%; background: #0a84ff; border: 3px solid #fff; box-shadow: 0 0 0 7px rgba(10,132,255,.25), 0 2px 6px rgba(0,0,0,.5); }
         .you.center { background: transparent; border-color: #fff; box-shadow: 0 0 0 2px #0a0e16, inset 0 0 0 2px #0a0e16; }
@@ -413,27 +483,28 @@
                             <div class="sub" id="today"></div>
                             <h1 id="greeting">Good evening</h1>
                         </div>
+                        <button class="icon-btn title-search" type="button" id="home-find" aria-label="Search by zip code or town"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg></button>
                         <button class="avatar" id="home-avatar" type="button" aria-label="Account" data-goto="account"></button>
                     </div>
 
                     <div class="alert" id="home-error" role="alert" hidden></div>
 
+                    <div class="home-controls">
+                        <label class="fuel-pick"><select id="home-fuel" aria-label="Fuel type"></select><svg class="i" aria-hidden="true"><use href="#i-chev"/></svg></label>
+                        <div class="segmented" id="home-sorts" role="group" aria-label="Sort stations by"></div>
+                    </div>
+                    <p class="hint" id="home-hint" hidden></p>
+
                     <section class="hero" id="hero" aria-label="Best option"></section>
 
-                    <div class="controls">
-                        <div class="segmented" id="home-sorts" role="group" aria-label="Sort stations by"></div>
-                        <div class="segmented" id="home-fuels" role="group" aria-label="Fuel type"></div>
-                        <p class="hint" id="home-hint" hidden></p>
+                    <div>
+                        <div class="group-title row-title"><h2 class="group-title" style="margin:0" id="others-title">All other stations</h2><button class="text-btn" type="button" data-goto="map">Map</button></div>
+                        <div class="list"><ul class="stations" id="runners-up" aria-labelledby="others-title"></ul></div>
                     </div>
 
                     <form class="searchbar" id="home-search" role="search">
                         <label><svg class="i" aria-hidden="true"><use href="#i-search"/></svg><input id="home-search-input" type="search" inputmode="search" enterkeyhint="search" placeholder="Zip code or town" aria-label="Search by zip code or town" autocomplete="off" maxlength="80"></label>
                     </form>
-
-                    <div>
-                        <div class="group-title row-title"><h2 class="group-title" style="margin:0" id="others-title">Next best nearby</h2><button class="text-btn" type="button" data-goto="map">See All</button></div>
-                        <div class="list"><ul class="stations" id="runners-up" aria-labelledby="others-title"></ul></div>
-                    </div>
 
                     <div>
                         <h2 class="group-title" id="saved-title">Saved stations</h2>
@@ -668,10 +739,9 @@
         }
         function renderControls(view) {
             choices(`${view}-sorts`, 'sort', Object.entries(SORTS), byValue() ? 'value' : 'price');
-            if (view === 'map') {
-                if (!$('map-fuel').options.length) $('map-fuel').innerHTML = FUELS.map(f => `<option>${f}</option>`).join('');
-                $('map-fuel').value = state.prefs.fuel;
-            } else choices(`${view}-fuels`, 'fuel', FUELS.map(f => [f, f]), state.prefs.fuel);
+            const fuel = $(`${view}-fuel`);
+            if (!fuel.options.length) fuel.innerHTML = FUELS.map(f => `<option>${f}</option>`).join('');
+            fuel.value = state.prefs.fuel;
             $(`${view}-hint`).hidden = !byValue();
             $(`${view}-hint`).innerHTML = ranked().valueBlocked
                 ? 'Can\u2019t work out best value: miles are missing for some stations. Sorted by price instead.'
@@ -880,23 +950,23 @@
                 const second = saving >= 0.01
                     ? `${money(saving)} ${usingValue() ? 'cheaper per fill-up than' : 'less than'} the next best` : '';
                 $('hero').innerHTML = `<h2 class="label">${Ranking.headline(ranked())} ${fl} ${esc(r.label)}</h2>
-                    <div class="big">$${dollars}<span class="cents">.${cents}</span><small>/gal</small></div>
-                    <div class="where">${esc(s.name)}</div>
-                    <div class="meta">${esc(distText(top.dist))}</div>
-                    <div class="meta">${fresh}${warn}</div>
+                    <div class="top"><div class="big">$${dollars}<span class="cents">.${cents}</span><small>/gal</small></div>
+                        <div class="where">${esc(s.name)}</div></div>
+                    <div class="meta">${esc(distText(top.dist))} ${fresh}${warn}</div>
                     ${costText(top) ? `<div class="meta">${costText(top)}</div>` : ''}
-                    ${second ? `<div class="meta">${second}</div>` : ''}
-                    <div class="addr" style="margin-top:8px">${esc(s.address)}</div>
+                    ${second ? `<div class="meta saving">${second}</div>` : ''}
+                    <div class="addr" style="margin-top:4px">${esc(s.address)}</div>
                     <div class="actions">
                         <a class="btn" href="${directionsUrl(s)}" target="_blank" rel="noopener" data-key="hero-go" aria-label="Directions to ${esc(s.name)}">${icon('car')} Directions</a>
                         <button class="btn gray" type="button" data-goto="map" data-key="hero-all">All ${r.stations.length} stations</button>
                     </div>${footer}`;
             }
 
-            $('others-title').textContent = r && !r.nearMe ? `Next best ${r.label}` : 'Next best nearby';
-            const others = priced.slice(1, 4);
-            $('runners-up').innerHTML = others.length ? others.map(row => stationHtml(row, { list: 'next' })).join('')
-                : `<li class="empty-row">${r ? 'No other prices here yet.' : 'Prices show up once we know where you are.'}</li>`;
+            // Every station the search returned, apart from the one in the big card
+            const others = ranked().filter(row => !priced.length || row.station.id !== priced[0].station.id);
+            $('others-title').textContent = priced.length ? `All other stations (${others.length})` : `All stations (${others.length})`;
+            $('runners-up').innerHTML = others.length ? others.map(row => rowHtml(row, { list: 'next' })).join('')
+                : `<li class="empty-row">${r ? 'No other stations here.' : 'Prices show up once we know where you are.'}</li>`;
 
             // Saved stations: miles from where you are now, price age from when we last saw them
             const favs = state.prefs.favorites.map(f => {
@@ -916,7 +986,7 @@
                 row.outdated ? '<span class="badge warn">May be outdated</span>' : '',
             ].join('');
             return `<li class="station ${best ? 'best' : ''} ${actions && state.selected === s.id ? 'selected' : ''}" data-station="${id}">
-                <button class="station-main" type="button" data-show="${id}" data-key="${list}:${id}"${actions && state.selected === s.id ? ' aria-current="true"' : ''}>
+                <button class="station-main" type="button" data-show="${id}" data-key="${list}:${id}"${actions ? ' aria-expanded="true"' : ''}>
                     <span class="top"><span class="name">${esc(s.name)}</span>
                         ${p ? `<span class="price">${money(p.price)}<span class="sr-only"> per gallon</span></span>` : '<span class="price na">No price</span>'}</span>
                     <span class="facts">${actions ? `<span>${esc(distText(row.dist))} · ${p ? Ranking.ageText(row.age) : 'no price listed'}</span>${tags}`
@@ -924,12 +994,28 @@
                     ${!actions && tags.trim() ? `<span class="tags">${tags}</span>` : ''}
                     ${costText(row) ? `<span class="cost">${costText(row)}</span>` : ''}
                     <span class="addr">${esc(s.address)}</span>
-                    <span class="sr-only">. Show on map</span>
+                    <span class="sr-only">. ${actions ? 'Close' : 'Show on map'}</span>
                 </button>
                 ${actions ? `<div class="station-actions">
                     <button class="btn sm gray star ${on ? 'on' : ''}" type="button" data-star="${id}" data-key="star:${id}" aria-label="Save ${esc(s.name)}" aria-pressed="${on}">${icon(on ? 'star-fill' : 'star')} ${on ? 'Saved' : 'Save'}</button>
                     <a class="btn sm gray" href="${directionsUrl(s)}" target="_blank" rel="noopener" data-key="go:${id}" aria-label="Directions to ${esc(s.name)}">${icon('car')} Directions</a>
                 </div>` : ''}
+            </li>`;
+        }
+
+        // One station in one short row; tapping it opens the full card on the map
+        function rowHtml(row, { list, best = false }) {
+            const s = row.station, p = row.price, id = esc(s.id);
+            const miles = row.dist === null || row.dist === undefined ? 'Miles unknown' : `${row.dist.toFixed(1)} mi`;
+            const days = row.age === null ? 'age unknown' : row.age < 1 ? 'today' : row.age < 2 ? 'yesterday' : `${Math.floor(row.age)} days old`;
+            const note = !p ? '' : row.outdated ? ` · <span class="stale">${days === 'age unknown' ? days : `${Math.floor(row.age)}d old`} · May be outdated</span>` : ` · ${days}`;
+            const badge = best ? ` <span class="badge">${usingValue() ? 'BEST VALUE' : 'CHEAPEST'}</span>` : '';
+            const fill = usingValue() && row.cost !== null ? `<span class="fill">${money(row.cost)} a fill<span class="sr-only">, drive included</span></span>` : '';
+            return `<li class="row-item ${best ? 'best' : ''}" data-station="${id}">
+                <button class="mini" type="button" data-show="${id}" data-key="${list}:${id}"${list === 'map' ? ' aria-expanded="false"' : ''}>
+                    <span class="who"><span class="name">${esc(s.name)}</span><span class="meta">${miles}${badge}${note}</span></span>
+                    <span class="amt">${p ? `<span class="price">${money(p.price)}<span class="sr-only"> per gallon</span></span>` : '<span class="price na">No price</span>'}${fill}</span>
+                </button>
             </li>`;
         }
 
@@ -944,7 +1030,7 @@
         let pins = [];          // { id, marker, rank, row, best }
         let youMarker = null;
         // Default Center: New York (40.7128, -74.0060) until we know where you are
-        const map = L.map('map', { zoomControl: false, minZoom: 3, maxZoom: 19 }).setView([40.7128, -74.0060], 13);
+        const map = L.map('map', { zoomControl: false, minZoom: 3, maxZoom: 19, zoomSnap: 0.25 }).setView([40.7128, -74.0060], 13);
         map.attributionControl.setPrefix(false);
 
         // The base map: OpenFreeMap's free vector tiles (no key, no account), recolored to suit the app.
@@ -1039,11 +1125,15 @@
             // At rest the map keeps at least half of the screen
             const most = view - Math.ceil(innerHeight / 2);
             const body = $('sheet-body');
-            const card = body.querySelector('.station.selected') || body.querySelector('#list > li');
+            const card = body.querySelector('.station.selected');
             const blocked = body.querySelector('.hint.blocked:not([hidden])');
-            const head = document.querySelector('.sheet-head').offsetHeight + document.querySelector('.sheet-controls').offsetHeight;
-            const want = head + (card ? card.offsetHeight + 8 : 120) + (blocked ? blocked.offsetHeight + 8 : 0);
-            const peek = Math.min(want, most);
+            const head = document.querySelector('.sheet-head').offsetHeight + document.querySelector('.sheet-controls').offsetHeight
+                + (blocked ? blocked.offsetHeight + 8 : 0);
+            // At rest: as many whole station rows as fit, or the open card if that's taller
+            const row = body.querySelector('.mini'), rowH = row ? row.offsetHeight : 48;
+            const stations = body.querySelectorAll('#list > li[data-station]').length;
+            const rows = Math.min(stations, Math.max(1, Math.floor((most - head) / rowH))) * rowH || 100;
+            const peek = Math.min(most, head + Math.max(rows, card ? card.offsetHeight + 4 : 0));
             return { peek, half: Math.min(full, Math.max(peek + 90, Math.round(view * 0.64))), full };
         }
         function drawSheet(h) {
@@ -1051,32 +1141,33 @@
             $('view-map').style.setProperty('--sheet-h', `${h}px`);
         }
         function setSheet(at) {
+            const was = sheet.at;
             sheet.at = at;
             $('sheet').classList.toggle('full', at === 'full');
             $('view-map').classList.toggle('sheet-full', at === 'full');
             $('sheet-handle').setAttribute('aria-expanded', at !== 'peek');
             $('sheet-handle').setAttribute('aria-label', at === 'full' ? 'Show more of the map' : 'Show more of the station list');
             if (viewH()) drawSheet(snapHeights()[at]);
-            if (at !== 'full') scrollToSelected();
+            // Back at rest, the list starts from the cheapest again (or the station you picked)
+            if (at === 'peek' && was !== 'peek') scrollToSelected();
         }
         function scrollToSelected() {
             const body = $('sheet-body'), card = body.querySelector('.station.selected');
-            body.classList.toggle('has-selection', !!card);
-            // The first card keeps any warning above it in view
+            // The first station keeps any warning above it in view
             body.scrollTop = card && card !== body.querySelector('#list > li') ? card.offsetTop : 0;
         }
 
         (function dragSheet() {
             const el = $('sheet'), body = $('sheet-body');
             let drag = null;
-            const start = (x, y, target) => { drag = { x, y, h: sheet.h, on: false, last: y, time: performance.now(), v: 0, head: !!target.closest('.sheet-head') }; };
+            const start = (x, y, target) => { drag = { x, y, h: sheet.h, on: false, last: y, time: performance.now(), v: 0, head: !!target.closest('.sheet-head, .sheet-controls') }; };
             const move = (x, y, e) => {
                 if (!drag) return;
                 const dx = x - drag.x, dy = y - drag.y;
                 if (!drag.on) {
                     if (Math.abs(dy) < 7 && Math.abs(dx) < 7) return;
-                    // When the list is fully open it scrolls; only pulling down from its top moves the sheet
-                    const scrolls = sheet.at === 'full' && !drag.head && !e.target.closest('.sheet-controls') && !(dy > 0 && body.scrollTop <= 0);
+                    // The list scrolls; the header and controls move the sheet, as does pulling an open sheet down from the list's top
+                    const scrolls = !drag.head && !(sheet.at !== 'peek' && dy > 0 && body.scrollTop <= 0);
                     if (Math.abs(dx) > Math.abs(dy) || scrolls) { drag = null; return; }
                     drag.on = true;
                     el.classList.add('dragging');
@@ -1118,16 +1209,9 @@
                 addEventListener('pointermove', onMove);
                 addEventListener('pointerup', onUp);
             });
-            el.addEventListener('wheel', e => { if (sheet.at !== 'full' && e.deltaY > 0) setSheet('full'); }, { passive: true });
             $('sheet-handle').addEventListener('click', () => {
                 if (performance.now() - justDragged < 400) return;
                 setSheet({ peek: 'half', half: 'full', full: 'peek' }[sheet.at]);
-            });
-            // Keyboard users who tab down the list get it opened for them
-            body.addEventListener('focusin', e => {
-                // (the browser scrolls a focused button into view, so go by which card it is in)
-                const card = body.querySelector('.station.selected') || body.querySelector('#list > li');
-                if (sheet.at !== 'full' && e.target.matches(':focus-visible') && card && !card.contains(e.target)) setSheet('full');
             });
         })();
 
@@ -1165,45 +1249,67 @@
             marker.getElement().dataset.key = `pin:${s.id}`;
             pins.push({ id: s.id, marker, rank, row, best });
         }
-        // Give every station a price tag where there's room, most important first; the rest become dots
+        // Give every station a price tag where there's room, most important first. If any would be left as a dot,
+        // try again with smaller tags and keep whichever shows more prices
         function layoutPins() {
             if (!onScreen()) return;
-            const taken = [];
             const hits = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
             const weight = p => p.id === state.selected ? -2 : p.best ? -1 : p.rank;
             const order = [...pins].sort((a, b) => weight(a) - weight(b));
             const at = new Map(order.map(p => [p, map.latLngToContainerPoint(p.marker.getLatLng())]));
             const keep = order.filter(p => weight(p) < 0).map(p => ({ p, x: at.get(p).x - 8, y: at.get(p).y - 8, w: 16, h: 16 }));
-            for (const pin of order) {
-                const el = pin.marker.getElement(), pt = at.get(pin), sel = pin.id === state.selected;
-                const w = sel ? 96 : pin.best ? 88 : 62, h = sel ? 40 : pin.best ? 36 : 30;
-                // Above the spot if possible, else below or beside it
-                const spots = {
-                    up: { x: pt.x - w / 2, y: pt.y - 10 - h, w, h },
-                    down: { x: pt.x - w / 2, y: pt.y + 10, w, h },
-                    right: { x: pt.x + 10, y: pt.y - h / 2, w, h },
-                    left: { x: pt.x - 10 - w, y: pt.y - h / 2, w, h },
-                };
-                const size = map.getSize();
-                const free = box => box.x >= 2 && box.x + box.w <= size.x - 2 && !taken.some(t => hits(box, t)) && !keep.some(k => k.p !== pin && hits(box, k));
-                // Better still if it doesn't cover another station's dot
-                const me = youMarker && map.latLngToContainerPoint(youMarker.getLatLng());
-                const clear = box => free(box) && !(me && hits(box, { x: me.x - 9, y: me.y - 9, w: 18, h: 18 })) && !order.some(o => o !== pin && hits(box, { x: at.get(o).x - 4, y: at.get(o).y - 4, w: 8, h: 8 }));
-                let place = null;
-                if (pin.row.price || sel) {
+            const me = youMarker && map.latLngToContainerPoint(youMarker.getLatLng());
+            const size = map.getSize(), floor = size.y - sheet.h - 16, ceiling = openArea().top - 4;
+            const arrange = small => {
+                const taken = [], places = new Map();
+                let shown = 0;
+                for (const pin of order) {
+                    const pt = at.get(pin), sel = pin.id === state.selected, big = sel || pin.best;
+                    const w = sel ? 96 : pin.best ? 88 : small ? (pin.row.price ? 40 : 54) : 62, h = sel ? 40 : pin.best ? 36 : small ? 21 : 30;
+                    const gap = small && !big ? 7 : 10;
+                    // Above the spot if possible, else below, beside, or (small tags) off a corner
+                    const spots = {
+                        up: { x: pt.x - w / 2, y: pt.y - gap - h, w, h },
+                        down: { x: pt.x - w / 2, y: pt.y + gap, w, h },
+                        right: { x: pt.x + gap, y: pt.y - h / 2, w, h },
+                        left: { x: pt.x - gap - w, y: pt.y - h / 2, w, h },
+                    };
+                    if (small && !big) Object.assign(spots, {
+                        ne: { x: pt.x + 5, y: pt.y - 5 - h, w, h }, nw: { x: pt.x - 5 - w, y: pt.y - 5 - h, w, h },
+                        se: { x: pt.x + 5, y: pt.y + 5, w, h }, sw: { x: pt.x - 5 - w, y: pt.y + 5, w, h },
+                    });
+                    const seen = pt.x >= 0 && pt.x <= size.x && pt.y >= ceiling && pt.y <= floor;
+                    const inside = box => !seen || (box.x >= 2 && box.x + box.w <= size.x - 2 && box.y >= ceiling && box.y + box.h <= floor);
+                    const free = box => inside(box) && !taken.some(t => hits(box, t)) && !keep.some(k => k.p !== pin && hits(box, k));
+                    // Better still if it doesn't cover another station's dot, or yours
+                    const clear = box => free(box) && !(me && hits(box, { x: me.x - 9, y: me.y - 9, w: 18, h: 18 })) && !order.some(o => o !== pin && hits(box, { x: at.get(o).x - 4, y: at.get(o).y - 4, w: 8, h: 8 }));
                     const names = Object.keys(spots);
-                    place = names.find(n => clear(spots[n])) || names.find(n => free(spots[n])) || (sel || pin.best ? 'up' : null);
+                    // A station with no price only gets a tag if one fits without crowding the rest
+                    const place = names.find(n => clear(spots[n])) || (pin.row.price || sel ? names.find(n => free(spots[n])) : null) || (big ? 'up' : null);
+                    places.set(pin, place || null);
+                    if (place && pin.row.price) shown++;
+                    // A little room round each tag, so neighbours never touch
+                    taken.push(!place ? { x: pt.x - 6, y: pt.y - 6, w: 12, h: 12 }
+                        : { x: spots[place].x - 1, y: spots[place].y - 1, w: w + 2, h: h + 2 });
                 }
+                return { places, shown, small };
+            };
+            const priced = pins.filter(p => p.row.price).length;
+            let plan = arrange(false);
+            if (plan.shown < priced) {
+                const tighter = arrange(true);
+                if (tighter.shown > plan.shown) plan = tighter;
+            }
+            for (const pin of order) {
+                const el = pin.marker.getElement(), sel = pin.id === state.selected, place = plan.places.get(pin);
+                el.classList.toggle('small', plan.small);
                 el.classList.toggle('selected', sel);
                 el.classList.toggle('dot-only', place === null);
-                ['down', 'left', 'right'].forEach(n => el.classList.toggle(n, place === n));
-                // A little room round each tag, so neighbours never touch
-                taken.push(place === null ? { x: pt.x - 7, y: pt.y - 7, w: 14, h: 14 }
-                    : { x: spots[place].x - 2, y: spots[place].y - 3, w: w + 4, h: h + 6 });
+                ['down', 'left', 'right', 'ne', 'nw', 'se', 'sw'].forEach(n => el.classList.toggle(n, place === n));
                 pin.marker.setZIndexOffset(sel ? 20000 : pin.best ? 10000 : place === null ? -1000 : 1000 - pin.rank * 10);
             }
         }
-        map.on('zoomend resize', layoutPins);
+        map.on('moveend zoomend resize', layoutPins);
 
         function renderMap() {
             renderControls('map');
@@ -1231,7 +1337,9 @@
                 } else state.selected = null;
             }
             const shown = saved ? [saved, ...rows] : rows;
-            if (shown.length) $('list').innerHTML = shown.map(row => stationHtml(row, { list: 'map', best: row.station.id === best, actions: true })).join('');
+            if (shown.length) $('list').innerHTML = shown.map(row => row.station.id === state.selected
+                ? stationHtml(row, { list: 'map', best: row.station.id === best, actions: true })
+                : rowHtml(row, { list: 'map', best: row.station.id === best })).join('');
             else $('list').innerHTML = `<li class="empty-row">${r ? 'No gas stations found here. Try “Search this area” after moving the map.'
                 : state.loading ? loadingText() : 'Search a zip code or tap the location button.'}</li>`;
 
@@ -1250,13 +1358,18 @@
         // Brings every pin (and you) into the open part of the map
         function fitPins(maxZoom) {
             if (!onScreen()) return;
-            const bounds = pins.map(p => p.marker.getLatLng());
+            // Searches reach about 10 miles, so fit the near stations: within 3 miles, or the nearest 6 if
+            // there are fewer. The best one joins them unless it's far out; the list has every station anyway
+            const miles = pins.map(p => p.row.dist).filter(d => d !== null).sort((a, b) => a - b);
+            const near = Math.max(3, miles[Math.min(5, miles.length - 1)] || 0);
+            const fitted = pins.filter(p => p.id === state.selected || p.row.dist === null || p.row.dist <= (p.best ? near * 2 : near));
+            const bounds = fitted.map(p => p.marker.getLatLng());
             if (youMarker) bounds.push(youMarker.getLatLng());
             if (!bounds.length) return;
             const { top, bottom } = openArea();
             userMoved = false;
             $('area-btn').hidden = true;
-            map.fitBounds(bounds, { paddingTopLeft: [44, top + 48], paddingBottomRight: [44, bottom + 30], maxZoom, animate: false });
+            map.fitBounds(bounds, { paddingTopLeft: [30, top + 36], paddingBottomRight: [30, bottom + 22], maxZoom, animate: false });
             layoutPins();
         }
         // Makes sure a pin isn't off screen or under the search bar or sheet, moving the map as little
@@ -1277,8 +1390,9 @@
             keepingFocus(renderMap);
             if (sheet.at === 'full' || from === 'list') setSheet('peek');
             const pin = pins.find(p => p.id === id);
-            if (!pin) return;
+            if (!pin) return scrollToSelected();
             const latlng = pin.marker.getLatLng();
+            scrollToSelected();
             reveal(latlng);
             layoutPins();
             const row = pin.row;
@@ -1474,7 +1588,10 @@
             if (e.target.closest('#hero-locate')) { locate(); return; }
             if (e.target.closest('#install-btn')) { installPrompt.prompt(); installPrompt = null; return; }
             const row = e.target.closest('[data-show]');
-            if (row) focusStation(row.dataset.show);
+            if (!row) return;
+            // Tapping the open card closes it again
+            if (row.dataset.show === state.selected && row.closest('#list')) keepingFocus(deselect);
+            else focusStation(row.dataset.show);
         });
 
         $('search-form').addEventListener('submit', e => {
@@ -1496,6 +1613,8 @@
         $('locate-btn').addEventListener('click', locate);
         $('fuel-select').addEventListener('change', e => setFuel(e.target.value));
         $('map-fuel').addEventListener('change', e => setFuel(e.target.value));
+        $('home-fuel').addEventListener('change', e => setFuel(e.target.value));
+        $('home-find').addEventListener('click', () => { showTab('map'); $('search-input').focus(); });
         $('home-zip').addEventListener('change', e => { state.prefs.homeZip = e.target.value.trim(); savePrefs(); });
         $('name-field').addEventListener('change', e => { state.prefs.name = e.target.value.trim(); savePrefs(); renderAll(); });
         // A value out of range is refused: the saved one stays and the range is shown
